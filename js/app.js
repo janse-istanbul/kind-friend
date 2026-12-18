@@ -15,6 +15,8 @@ import { startOnboarding } from './onboarding.js';
 import { requireUnlock, choosePin, verifyPin } from './lock.js';
 import { applyDirection, compressImage, esc, renderMarkdown, toast, toastAction } from './ui-helpers.js';
 import { wirePlaceInputs } from './places.js';
+import * as ledger from './ledger.js';
+import { renderLedgerDrawer, ledgerCardEl } from './ledger-ui.js';
 
 const $ = (sel) => document.querySelector(sel);
 const chatEl = $('#chat');
@@ -27,6 +29,7 @@ let pinEnabled = false;
 let orb = null;            // the Living Core
 let voiceMode = false;     // hands-free: listen → reply → speak → listen again
 let voiceMisses = 0;       // empty listens in a row (voice mode stops after two)
+let scanMode = false;      // the next picked photo is a bill/receipt for the ledger
 const AUTO_LOCK_MS = 60 * 1000; // lock again after 1 minute in the background
 
 /* =========================================================
@@ -42,6 +45,7 @@ async function boot() {
   if (pinEnabled) await requireUnlock();
 
   await memory.init();
+  await ledger.init();
   if (state.settings.theme !== 'light' && state.settings.theme !== 'dark') {
     state.settings.theme = 'dark'; // v3: the soothing dark green theme is the default ('auto' is gone)
     await memory.saveSettings();
@@ -164,9 +168,11 @@ async function switchLanguage(code) {
   applyDirection(code);
   applyI18n();
   renderChat();
-  ['profile', 'settings'].forEach((w) => {
+  ['profile', 'settings', 'ledger'].forEach((w) => {
     const d = $(`#drawer-${w}`);
-    if (!d.hidden) (w === 'profile' ? renderProfileDrawer : renderSettingsDrawer)(d);
+    if (d.hidden) return;
+    if (w === 'ledger') renderLedgerDrawer(d, ledgerOpts());
+    else (w === 'profile' ? renderProfileDrawer : renderSettingsDrawer)(d);
   });
   await memory.updateProfile({ language: code });
 }
@@ -176,6 +182,7 @@ async function switchLanguage(code) {
    ========================================================= */
 function renderChat() {
   chatEl.innerHTML = '';
+  syncHasChat();
   if (!state.history.length) {
     const name = state.profile.name ? ` ${state.profile.name}` : '';
     appendBubble({ id: 'welcome', role: 'assistant', local: true, text: `${t('awakenLine1')}${name ? ` ${name.trim()}.` : ''}\n${t('awakenLine3')}` });
@@ -184,6 +191,11 @@ function renderChat() {
   if (mainBrain() === 'demo') showDemoNote();
   refreshHeader();
   scrollToEnd(false);
+}
+
+/** Once a conversation exists, the orb rises and dims into the background so text stays sharp. */
+function syncHasChat() {
+  document.body.classList.toggle('has-chat', state.history.some((m) => !m.local || m.crisisCard));
 }
 
 /** Header: user's photo on the profile button, and the read-aloud toggle state. */
@@ -268,6 +280,11 @@ function appendBubble(msg, isLast = true) {
     row.appendChild(retry);
     body.appendChild(row);
   }
+  if (msg.role === 'assistant' && msg.ledger?.length) body.appendChild(ledgerCardEl(msg, {
+    persist: () => memory.saveHistory(),
+    edit: (item, onSaved) => openDrawer('ledger', { prefill: { entry: item, onSaved } }),
+    openLedger: () => openDrawer('ledger'),
+  }));
   if (msg.role === 'assistant' && isLast && msg.choices?.length) body.appendChild(choiceRow(msg.choices));
 
   chatEl.appendChild(wrap);
@@ -451,6 +468,7 @@ async function send(text, image = null) {
     crisis: crisis || undefined,
   });
   appendBubble(userMsg);
+  syncHasChat();
   input.value = '';
   autoGrow();
   clearAttachment();
@@ -485,7 +503,8 @@ async function runAssistant(image, crisis = false) {
   try {
     const result = await ask({ image: imagePart, signal: inFlight.signal, onText });
 
-    const { text, choices, remember, mood } = parseReply(result.text);
+    const { text, choices, remember, mood, ledger: found } = parseReply(result.text);
+    const detected = found.map((x) => ledger.normalise(x, 'scan')).filter(Boolean).map((x) => ({ ...x, status: 'pending' }));
     if (mood) orb?.setMood(mood === 'neutral' && crisis ? 'anxious' : mood);
     wrap.remove();
     const msg = memory.addMessage({
@@ -496,6 +515,7 @@ async function runAssistant(image, crisis = false) {
       searchWidget: result.searchWidget || undefined,
       searchSkipped: (!result.sources?.length && result.searchSkipped) || undefined,
       crisis: crisis || undefined,
+      ledger: detected.length ? detected : undefined,
     });
     appendBubble(msg);
 
@@ -679,7 +699,9 @@ async function onFilePicked(e) {
     const prev = $('#attach-preview');
     prev.querySelector('img').src = img.preview;
     prev.hidden = false;
-    if (!input.value.trim()) input.value = t('docPrompt');
+    if (scanMode) input.value = t('scanPrompt');
+    else if (!input.value.trim()) input.value = t('docPrompt');
+    scanMode = false;
     autoGrow();
     input.focus();
   } catch (err) {
@@ -698,6 +720,23 @@ function clearAttachment() {
 function closeSheets() {
   $('#nav-sheet').hidden = true;
   $('#doc-sheet').hidden = true;
+  $('#create-sheet').hidden = true;
+}
+
+/** Pillar 5: canvas, settings and the profile, in one small glass sheet. */
+function toggleCreateSheet() {
+  const sheet = $('#create-sheet');
+  const willOpen = sheet.hidden;
+  closeSheets();
+  sheet.hidden = !willOpen;
+}
+
+/** Scan a bill / receipt / invoice: pick a photo, Yaren reads it and offers to save it to the ledger. */
+function scanBill(source = 'camera') {
+  closeSheets();
+  closeDrawers();
+  scanMode = true;
+  $(source === 'gallery' ? '#file-gallery' : '#file-camera').click();
 }
 
 function toggleDocSheet() {
@@ -712,15 +751,25 @@ function toggleNavSheet() {
   const willOpen = sheet.hidden;
   closeSheets();
   if (!willOpen) return;
-  const topics = [
-    ['💳', 'navDebt', 'navDebtQ'],
-    ['💼', 'navJob', 'navJobQ'],
-    ['🏠', 'navHouse', 'navHouseQ'],
-    ['🤲', 'navAid', 'navAidQ'],
-    ['⚖️', 'navLegal', 'navLegalQ'],
+  const legal = [
+    ['📜', 'navContract', 'navContractQ'],
+    ['⚖️', 'navCourt', 'navCourtQ'],
+    ['✍️', 'navPoa', 'navPoaQ'],
+    ['🏛️', 'navCity', 'navCityQ'],
+    ['🧾', 'navTax', 'navTaxQ'],
+    ['🛂', 'navResidency', 'navResidencyQ'],
   ];
-  sheet.innerHTML = `<div class="sheet-title">${esc(t('navTitle'))}</div>
-    <div class="chip-wrap">${topics.map(([i, label, q]) => `<button class="chip" data-q="${q}">${i} ${esc(t(label))}</button>`).join('')}</div>`;
+  const life = [
+    ['🏠', 'navHouse', 'navHouseQ'],
+    ['💼', 'navJob', 'navJobQ'],
+    ['💳', 'navDebt', 'navDebtQ'],
+    ['🤲', 'navAid', 'navAidQ'],
+  ];
+  const chips = (list) => list.map(([i, label, q]) => `<button class="chip" data-q="${q}">${i} ${esc(t(label))}</button>`).join('');
+  sheet.innerHTML = `<div class="sheet-title">${esc(t('pillarLegalTitle'))}</div>
+    <div class="chip-wrap">${chips(legal)}</div>
+    <div class="sheet-title sub">${esc(t('navTitle'))}</div>
+    <div class="chip-wrap">${chips(life)}</div>`;
   sheet.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => send(t(b.dataset.q))));
   sheet.hidden = false;
 }
@@ -746,11 +795,20 @@ function startTalk() {
 /* =========================================================
    Drawers: Profile (memory) & Settings
    ========================================================= */
-function openDrawer(which) {
+const ledgerOpts = (extra = {}) => ({
+  close: closeDrawers,
+  scan: scanBill,
+  ask: (q) => { closeDrawers(); send(q); },
+  ...extra,
+});
+
+function openDrawer(which, extra) {
   closeSheets();
   closeRadial();
+  document.querySelectorAll('.drawer').forEach((d) => { if (d.id !== `drawer-${which}`) { d.classList.remove('open'); d.hidden = true; } });
   const el = $(`#drawer-${which}`);
   if (which === 'profile') renderProfileDrawer(el);
+  else if (which === 'ledger') renderLedgerDrawer(el, ledgerOpts(extra));
   else renderSettingsDrawer(el);
   $('#scrim').hidden = false;
   el.hidden = false;
@@ -760,7 +818,7 @@ function openDrawer(which) {
 function closeDrawers() {
   document.querySelectorAll('.drawer').forEach((d) => {
     d.classList.remove('open');
-    setTimeout(() => (d.hidden = true), 220);
+    setTimeout(() => { if (!d.classList.contains('open')) d.hidden = true; }, 220);
   });
   $('#scrim').hidden = true;
 }
@@ -788,7 +846,7 @@ function renderProfileDrawer(el) {
         <label class="field"><span>${esc(t('city'))}</span><input name="city" autocomplete="off" value="${esc(p.city)}"></label>
       </div>
       <label class="field"><span>${esc(t('finance'))}</span><select name="finance">
-        <option value=""></option>${finOpt('crisis', 'finCrisis')}${finOpt('tight', 'finTight')}${finOpt('stable', 'finStable')}</select></label>
+        <option value=""></option>${finOpt('crisis', 'finCrisis')}${finOpt('tight', 'finTight')}${finOpt('stable', 'finStable')}${finOpt('comfortable', 'finComfortable')}${finOpt('business', 'finBusiness')}${finOpt('wealthy', 'finWealthy')}</select></label>
       <label class="field"><span>${esc(t('family'))}</span><textarea name="family" rows="2" placeholder="${esc(t('familyPh'))}">${esc(p.family)}</textarea></label>
       <label class="field"><span>${esc(t('challenges'))}</span><textarea name="challenges" rows="3">${esc(p.challenges)}</textarea></label>
       <label class="field"><span>${esc(t('emailField'))}</span><input name="email" type="email" dir="ltr" autocomplete="email" value="${esc(p.email)}"></label>
@@ -876,6 +934,7 @@ function renderProfileDrawer(el) {
     if (!f) return;
     try {
       await memory.importEncryptedBackup(await f.text(), el.querySelector('#backup-pass').value);
+      await ledger.init();
       setUiLang(state.profile.language); applyDirection(state.profile.language); applyI18n(); applyTheme();
       toast(t('backupRestored'));
       closeDrawers(); renderChat();
@@ -917,6 +976,8 @@ function renderSettingsDrawer(el) {
       <label class="field"><span>${esc(t('theme'))}</span><select name="theme">
         ${theme('dark', 'themeDarkName')}${theme('light', 'themeLightName')}</select></label>
       <label class="switch"><input type="checkbox" name="autoSpeak" ${s.autoSpeak ? 'checked' : ''}><span>🔊 ${esc(t('autoSpeak'))}</span></label>
+      <label class="switch"><input type="checkbox" name="ledgerAdvice" ${s.ledgerAdvice !== false ? 'checked' : ''}><span>📊 ${esc(t('ledgerAdvice'))}</span></label>
+      <p class="muted small">${esc(t('ledgerAdviceNote'))}</p>
       ${voiceFieldsHtml()}
       <button class="btn primary" type="submit">${esc(t('save'))}</button>
     </form>
@@ -949,6 +1010,7 @@ function renderSettingsDrawer(el) {
     Object.assign(state.settings, {
       theme: fd.get('theme'),
       autoSpeak: fd.get('autoSpeak') === 'on',
+      ledgerAdvice: fd.get('ledgerAdvice') === 'on',
     });
     readVoiceFields(form);
     applyTheme();
@@ -1005,10 +1067,14 @@ function wireEvents() {
   });
   input.addEventListener('focus', () => document.body.classList.add('typing'));
   input.addEventListener('blur', () => setTimeout(() => document.body.classList.remove('typing'), 150));
+  $('#life-legal').addEventListener('click', toggleNavSheet);
+  $('#life-ledger').addEventListener('click', () => openDrawer('ledger'));
   $('#life-doc').addEventListener('click', toggleDocSheet);
-  $('#life-nav').addEventListener('click', toggleNavSheet);
   $('#life-talk').addEventListener('click', startTalk);
-  $('#life-canvas').addEventListener('click', openFeelingsCanvas);
+  $('#life-create').addEventListener('click', toggleCreateSheet);
+  $('#btn-canvas').addEventListener('click', openFeelingsCanvas);
+  $('#btn-scan-bill').addEventListener('click', () => scanBill('camera'));
+  $('#btn-settings-2').addEventListener('click', () => openDrawer('settings'));
   $('#btn-theme').addEventListener('click', toggleTheme);
   $('#lang-switch').addEventListener('click', (e) => {
     const b = e.target.closest('[data-lang]');
@@ -1031,8 +1097,8 @@ function wireEvents() {
     renderChat();
     if (!$('#drawer-profile').hidden) renderProfileDrawer($('#drawer-profile'));
   });
-  $('#btn-camera').addEventListener('click', () => $('#file-camera').click());
-  $('#btn-gallery').addEventListener('click', () => $('#file-gallery').click());
+  $('#btn-camera').addEventListener('click', () => { scanMode = false; $('#file-camera').click(); });
+  $('#btn-gallery').addEventListener('click', () => { scanMode = false; $('#file-gallery').click(); });
   $('#file-camera').addEventListener('change', onFilePicked);
   $('#file-gallery').addEventListener('change', onFilePicked);
   $('#btn-unattach').addEventListener('click', clearAttachment);
@@ -1082,4 +1148,4 @@ boot().catch((err) => {
 });
 
 // Exposed for debugging in the browser console.
-window.hamdast = { state, langInfo, get orb() { return orb; }, get voiceMode() { return voiceMode; } };
+window.hamdast = { state, langInfo, ledger: ledger.ledger, get orb() { return orb; }, get voiceMode() { return voiceMode; } };

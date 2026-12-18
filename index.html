@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="format-detection" content="telephone=no">
   <title>Yaren</title>
-  <meta name="description" content="Yaren — a living companion that belongs only to your phone: reads difficult letters, finds free help, and listens without masks or judgment.">
+  <meta name="description" content="Yaren — a private 2035 life and money intelligence that lives only on your phone: contracts and civic affairs, an encrypted ledger with bill scanning, documents, and a mind that listens without judgment.">
   <meta name="theme-color" content="#030D0A">
   <script>
     // Apply the saved theme before first paint (dark forest green is the default) to avoid a flash.
@@ -48,6 +48,7 @@
     <div class="hud-right">
       <button class="glass-chip icon-only" id="btn-reset" type="button" data-i18n-label="resetSpace" title="Reset">⟲</button>
       <button class="glass-chip" id="btn-voicemode" aria-pressed="false" data-i18n-label="voiceMode">🎧 <span data-i18n="voiceModeShort"></span></button>
+      <button class="glass-chip icon-only" id="btn-settings" type="button" data-i18n-label="settings">⚙</button>
       <div class="lang-switch glass" id="lang-switch" role="group" aria-label="Language">
         <button type="button" data-lang="fa" lang="fa">FA</button><button type="button" data-lang="tr" lang="tr">TR</button><button type="button" data-lang="en" lang="en">EN</button>
       </div>
@@ -73,6 +74,12 @@
     <div id="doc-sheet" class="doc-sheet glass-panel" hidden>
       <button class="chip" id="btn-camera">📷 <span data-i18n="camera"></span></button>
       <button class="chip" id="btn-gallery">🖼️ <span data-i18n="gallery"></span></button>
+      <button class="chip" id="btn-scan-bill">🧾 <span data-i18n="scanBill"></span></button>
+    </div>
+    <div id="create-sheet" class="doc-sheet glass-panel" hidden>
+      <button class="chip" id="btn-canvas">🎨 <span data-i18n="lifeCanvas"></span></button>
+      <button class="chip" id="btn-settings-2">⚙ <span data-i18n="settings"></span></button>
+      <button class="chip" id="btn-profile"><span>🫶</span> <small data-i18n="dockProfile"></small></button>
     </div>
 
     <div id="attach-preview" class="attach-preview" hidden>
@@ -91,12 +98,11 @@
     <!-- Radial glass dock: hidden until the ✦ is tapped -->
     <nav id="radial" class="radial" hidden aria-label="Tools">
       <div class="radial-ring">
-        <button class="ray" id="life-doc" style="--i:0"><span aria-hidden="true">📷</span><small data-i18n="lifeDoc"></small></button>
-        <button class="ray" id="life-canvas" style="--i:1"><span aria-hidden="true">🎨</span><small data-i18n="lifeCanvas"></small></button>
-        <button class="ray" id="life-nav" style="--i:2"><span aria-hidden="true">🧭</span><small data-i18n="lifeNav"></small></button>
-        <button class="ray" id="life-talk" style="--i:3"><span aria-hidden="true">💬</span><small data-i18n="lifeTalk"></small></button>
-        <button class="ray" id="btn-profile" style="--i:4" data-i18n-label="memTitle"><span aria-hidden="true">🫶</span><small data-i18n="dockProfile"></small></button>
-        <button class="ray" id="btn-settings" style="--i:5" data-i18n-label="settings"><span aria-hidden="true">⚙️</span><small data-i18n="settings"></small></button>
+        <button class="ray" id="life-legal" style="--i:0"><span aria-hidden="true">⚖️</span><small data-i18n="pillarLegal"></small></button>
+        <button class="ray" id="life-ledger" style="--i:1"><span aria-hidden="true">📊</span><small data-i18n="pillarLedger"></small></button>
+        <button class="ray" id="life-doc" style="--i:2"><span aria-hidden="true">📷</span><small data-i18n="pillarDoc"></small></button>
+        <button class="ray" id="life-talk" style="--i:3"><span aria-hidden="true">💬</span><small data-i18n="pillarMind"></small></button>
+        <button class="ray" id="life-create" style="--i:4"><span aria-hidden="true">🎨</span><small data-i18n="pillarCreate"></small></button>
       </div>
       <div class="radial-row">
         <button class="glass-chip" id="btn-voice" aria-pressed="false" data-i18n-label="autoSpeak">🔈</button>
@@ -114,6 +120,7 @@
   <div id="scrim" class="scrim" hidden></div>
   <aside id="drawer-profile" class="drawer" hidden aria-modal="true" role="dialog"></aside>
   <aside id="drawer-settings" class="drawer" hidden aria-modal="true" role="dialog"></aside>
+  <aside id="drawer-ledger" class="drawer drawer-wide" hidden aria-modal="true" role="dialog"></aside>
   <section id="intro" class="intro" hidden></section>
   <section id="onboarding" class="onboarding" hidden></section>
   <section id="canvas" class="canvas-modal" hidden></section>

@@ -164,7 +164,7 @@ export async function startOnboarding(onDone) {
       el.innerHTML = shell(3, `
         <h1 id="ob-title" class="ob-title">${t('ob3Title')}</h1>
         <p class="ob-body">${t('ob3Body')}</p>
-        <div class="fin-list">${opt('crisis', '🌧️')}${opt('tight', '🌥️')}${opt('stable', '☀️')}</div>
+        <div class="fin-list">${opt('crisis', '🌧️')}${opt('tight', '🌥️')}${opt('stable', '☀️')}${opt('comfortable', '🌿')}${opt('business', '🏢')}${opt('wealthy', '💎')}</div>
         <div class="ob-actions">
           <button class="btn ghost" data-back>${t('back')}</button>
           <button class="btn primary" data-next>${t('skip')}</button></div>`);

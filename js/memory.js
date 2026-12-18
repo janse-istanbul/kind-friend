@@ -14,7 +14,7 @@ const EMPTY_PROFILE = {
   language: '',
   country: '',
   city: '',
-  finance: '',       // 'crisis' | 'tight' | 'stable'
+  finance: '',       // 'crisis' | 'tight' | 'stable' | 'comfortable' | 'business' | 'wealthy'
   family: '',
   challenges: '',
   focus: '',         // answer to the last onboarding step
@@ -99,7 +99,10 @@ const VIBE_LABEL = {
 const FINANCE_LABEL = {
   crisis: 'SURVIVAL/CRISIS MODE — only zero-cost paths',
   tight: 'TIGHT BUDGET — prefer free or very low-cost options',
-  stable: 'Stable',
+  stable: 'Stable — everyday life is covered',
+  comfortable: 'COMFORTABLE — has savings; wants smart planning, not survival tips',
+  business: 'BUSINESS OWNER / SELF-EMPLOYED — think cash flow, contracts, tax, staff, growth',
+  wealthy: 'HIGH NET WORTH — think asset protection, tax efficiency, contracts, estate and family wealth',
 };
 
 /** Compressed profile summary injected behind the scenes into every request. */
@@ -141,7 +144,7 @@ export function recentTurns() {
 }
 
 /* ---------------- PIN lock (delegates to the vault) ---------------- */
-const RECORDS = ['profile', 'history', 'settings'];
+const RECORDS = ['profile', 'history', 'settings', 'ledger'];
 export const hasPin = () => vault.hasPin();
 export const unlock = (pin) => vault.unlock(pin);
 /** Set or change the PIN; pass null to remove it. Data is re-encrypted in place. */
@@ -164,7 +167,8 @@ async function passKey(pass, salt) {
 
 export async function exportEncryptedBackup(pass) {
   const { claudeKey, geminiKey, ...settings } = state.settings; // eslint-disable-line no-unused-vars
-  const payload = JSON.stringify({ profile: state.profile, history: state.history, settings });
+  const ledger = await vault.load('ledger', []); // the private ledger travels with the backup, encrypted
+  const payload = JSON.stringify({ profile: state.profile, history: state.history, settings, ledger });
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await passKey(pass, salt);
@@ -188,7 +192,7 @@ export async function importEncryptedBackup(text, pass) {
   state.profile = { ...structuredClone(EMPTY_PROFILE), ...data.profile, onboarded: true };
   state.history = Array.isArray(data.history) ? data.history : [];
   state.settings = { ...DEFAULT_SETTINGS, ...data.settings, ...keep };
-  await Promise.all([saveProfile(), saveHistory(), saveSettings()]);
+  await Promise.all([saveProfile(), saveHistory(), saveSettings(), ...(Array.isArray(data.ledger) ? [vault.save('ledger', data.ledger)] : [])]);
 }
 
 /** Short, readable summary of the profile & notes, for the body of a self-email. */

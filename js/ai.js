@@ -18,6 +18,7 @@
  */
 import { SYSTEM_PROMPT, APP_PROTOCOL, PROXY_API_URL } from './config.js';
 import { state, buildProfileContext, recentTurns } from './memory.js';
+import { buildLedgerContext, isMoneyTalk } from './ledger.js';
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const GEMINI_PROXY_MODEL = 'gemini-3.5-flash-lite';
@@ -61,10 +62,22 @@ function historyTurns(image) {
 
 const searchOn = () => state.settings.webSearch !== false;
 
-function yarenSystem(turns) {
+/**
+ * The private ledger summary goes to the AI only when it is needed: the user is scanning a
+ * document, or one of their last two messages is about money. Never with every message.
+ */
+function ledgerBlock(turns, image) {
+  if (state.settings.ledgerAdvice === false) return '';
+  const recentUser = turns.filter((t) => t.role === 'user').slice(-2).map((t) => t.text).join('\n');
+  if (!image && !isMoneyTalk(recentUser)) return '';
+  return buildLedgerContext();
+}
+
+function yarenSystem(turns, image) {
+  const ledgerCtx = ledgerBlock(turns, image);
   const live = `[LIVE_SEARCH]: ${searchOn() ? 'ON — Google Search is available for this reply; use it for laws, offices, fees and deadlines, and cite what you find.' : 'OFF — you cannot check live sources for this reply.'}`;
   const historyNote = `[CONVERSATION_HISTORY]\nThe last ${turns.length} messages follow as chat turns. The final user turn is the new message.\n[/CONVERSATION_HISTORY]`;
-  return [SYSTEM_PROMPT, APP_PROTOCOL, `${buildProfileContext()}\n\n${live}\n\n${historyNote}`];
+  return [SYSTEM_PROMPT, APP_PROTOCOL, `${buildProfileContext()}${ledgerCtx ? `\n\n${ledgerCtx}` : ''}\n\n${live}\n\n${historyNote}`];
 }
 
 /** Does this provider have what it needs to run? */
@@ -196,12 +209,12 @@ function parseError(text) {
  */
 export async function ask({ image, onText, signal }) {
   const turns = historyTurns(image);
-  return call(mainBrain(), yarenSystem(turns), turns, onText, signal);
+  return call(mainBrain(), yarenSystem(turns, image), turns, onText, signal);
 }
 
 /**
  * Split protocol tags out of a reply.
- * Returns visible text, choice buttons, memory notes and the mood tag (for the orb).
+ * Returns visible text, choice buttons, memory notes, ledger items (for the save card) and the mood tag (for the orb).
  */
 export function parseReply(raw) {
   const choices = [];
@@ -209,6 +222,11 @@ export function parseReply(raw) {
   let text = raw.replace(/\[\[\/?PROMPT\]\]/gi, ''); // legacy tag from v2 history
   text = text.replace(/\[\[CHOICES:([^\]]*)\]\]/gi, (_, list) => {
     choices.push(...list.split('|').map((s) => s.trim()).filter(Boolean));
+    return '';
+  });
+  const ledger = [];
+  text = text.replace(/\[\[LEDGER:\s*(\{[^\]]*?\})\s*\]\]/gi, (_, json) => {
+    try { const o = JSON.parse(json); if (o && typeof o === 'object') ledger.push(o); } catch { /* ignore a malformed item */ }
     return '';
   });
   let mood = '';
@@ -219,5 +237,5 @@ export function parseReply(raw) {
   });
   // Hide a half-streamed tag at the very end while text is still arriving.
   text = text.replace(/\[\[[^\]]*$/, '').trim();
-  return { text, choices: choices.slice(0, 2), remember, mood };
+  return { text, choices: choices.slice(0, 2), remember, mood, ledger: ledger.slice(0, 5) };
 }
