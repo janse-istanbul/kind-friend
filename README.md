@@ -17,30 +17,22 @@ Hamdast is a warm, private life companion. It's an installable PWA built from pl
 
 Still included from v1.x: the document reader 📷, the money & life navigator 🧭, talk it through 💬, the AI Guide & Prompt Maker 🤖, multi-AI consultation ("ask Claude/Gemini…"), live Google Search with Gemini, the optional PIN lock, and the encrypted on-device memory.
 
-## ⚠️ One step before launch: deploy the central proxy
+## ⚠️ One step before launch: add your keys on Vercel
 
-Until `PROXY_API_URL` is set, the app runs in offline **demo mode**.
+The central proxy now runs **inside the Vercel deployment** as two functions, `api/gemini.js` and `api/claude.js`, so the app calls `/api/...` on its own domain. Nothing runs on workers.dev any more, which some ISPs (for example in Turkey) block. `js/config.js` has `PROXY_API_URL = '/api'`.
 
-**Option A: Cloudflare Workers (free tier, recommended)**
-```bash
-npm i -g wrangler && wrangler login
-cd hamdast/server
-wrangler deploy worker.js --name hamdast-proxy --compatibility-date 2026-12-01
-wrangler secret put ANTHROPIC_API_KEY        # required (Claude)
-wrangler secret put GEMINI_API_KEY           # optional (Gemini consultation + live Google Search)
-```
-**Option B: any Node 18+ host** (Render, Railway, Fly.io, a VPS)
-```bash
-ANTHROPIC_API_KEY=sk-ant-... GEMINI_API_KEY=AIza... ALLOWED_ORIGIN=https://your-app.example node server/proxy.mjs
-```
-Then open `js/config.js` and set:
-```js
-export const PROXY_API_URL = 'https://hamdast-proxy.<you>.workers.dev';
-```
+1. Keep `api/` and `package.json` at the repo root, next to `index.html`. Vercel turns every file in `api/` into a function; `package.json` needs `"type": "module"`.
+2. Vercel → your project → **Settings → Environment Variables**:
+   - `GEMINI_API_KEY` (**required**: the main chat brain, Gemini 3.5 Flash-Lite with Google Search)
+   - `ANTHROPIC_API_KEY` (optional: "ask Claude" consultations; without it the app tells the user Claude isn't available)
+   - `ALLOWED_ORIGINS` (optional: extra comma-separated origins, such as a custom domain; the app's own domain is always allowed)
+3. **Deployments → ⋯ → Redeploy**, because env vars apply only to new deployments.
+
+The old Cloudflare Worker and Node proxy are still in `server/` if you ever want them (set `PROXY_API_URL` to their full URL).
 
 **Cost and safety.** Every user now spends *your* API credits.
 - The proxy allows 40 messages per 10 minutes per IP, caps reply length and only allows known models.
-- Set `ALLOWED_ORIGIN` to your app's address.
+- Requests from other websites are refused (403).
 - Set a monthly spend limit in the Anthropic and Google consoles.
 - For a big launch, add Cloudflare Rate Limiting or Turnstile.
 
@@ -69,7 +61,8 @@ On a computer, run `npx http-server -p 8080 -c-1` inside `hamdast` and open http
 | `js/i18n.js` | All interface text in Persian, English and Turkish |
 | `js/app.js` | Chat UI, avatars, the 4 lifelines, AI guide, drawers, backup |
 | `service-worker.js`, `manifest.json`, `icons/` | Installable offline PWA |
-| `server/worker.js`, `server/proxy.mjs` | Central proxy (Cloudflare Worker or Node) |
+| `api/gemini.js`, `api/claude.js`, `package.json` | Central proxy as Vercel functions (keys in Vercel env vars) |
+| `server/worker.js`, `server/proxy.mjs` | Old proxy (Cloudflare Worker or Node), optional |
 
 ## Known limits
 - **PIN.** A 4-digit PIN deters someone who picks up the phone. It is not strong against a determined attacker who has copied the device's data.

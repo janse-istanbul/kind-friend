@@ -6,7 +6,7 @@
  * - AI API calls (POST) are never cached and never touched.
  * Bump CACHE when you ship changes.
  */
-const CACHE = 'hamdast-v2.0.0';
+const CACHE = 'hamdast-v2.1.1'; // bump on every release so installed phones pick up new files
 const SHELL = [
   './',
   './index.html',

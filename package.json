@@ -1,0 +1,7 @@
+{
+  "name": "hamdast",
+  "version": "2.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Hamdast — warm, private life companion PWA. Static files + Vercel Functions in /api (no build step)."
+}
