@@ -54,6 +54,7 @@ jobs:
           mkdir -p assets
           cp icons/icon-512.png assets/icon-only.png
           cp icons/icon-maskable-512.png assets/icon-foreground.png
+          cp icons/icon-background.png assets/icon-background.png
           cp icons/splash/splash-1290x2796.png assets/splash.png
           cp icons/splash/splash-1290x2796.png assets/splash-dark.png
           npx capacitor-assets generate --android \
