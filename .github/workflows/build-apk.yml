@@ -67,12 +67,35 @@ jobs:
             grep -q "android.permission.$P" "$M" || sed -i "s#</manifest>#    <uses-permission android:name=\"android.permission.$P\" />\n</manifest>#" "$M"
           done
 
+      - uses: gradle/actions/setup-gradle@v4   # caches Gradle downloads between runs
+
+      - name: Use Google's Maven Central mirror first
+        # repo.maven.apache.org rate-limits busy CI runners (HTTP 429); Google's official mirror doesn't.
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle <<'GRADLE'
+          def MIRROR = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          def prepend = { RepositoryHandler repos ->
+            def m = repos.maven { url MIRROR; name 'GoogleMavenCentralMirror' }
+            repos.remove(m)
+            repos.add(0, m)
+          }
+          beforeSettings { settings ->
+            prepend(settings.pluginManagement.repositories)
+            prepend(settings.dependencyResolutionManagement.repositories)
+          }
+          allprojects {
+            prepend(buildscript.repositories)
+            prepend(repositories)
+          }
+          GRADLE
+
       - name: Sync and build
         run: |
           npx cap sync android
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          for i in 1 2 3; do ./gradlew assembleDebug && break; [ $i = 3 ] && exit 1; echo "retrying in 30 s"; sleep 30; done
           cp app/build/outputs/apk/debug/app-debug.apk ../yaren.apk
 
       - uses: actions/upload-artifact@v4
