@@ -40,7 +40,7 @@ export function mainBrain() {
   const p = state.settings.provider;
   if (p === 'claude' || p === 'gemini') return isReady(p) ? p : 'demo';
   if (p === 'demo') return 'demo';
-  return proxyBase() ? 'claude' : 'demo'; // 'auto' (and legacy 'proxy')
+  return proxyBase() ? 'gemini' : 'demo'; // 'auto' (and legacy 'proxy')
 }
 
 /** Convert history into strictly alternating user/assistant turns. */
