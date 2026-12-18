@@ -1,4 +1,4 @@
-const CLAUDE_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
+/** Optional standalone Yaren proxy (Cloudflare Worker). Gemini only; the Vercel function in api/ is the main one. */
 const GEMINI_MODELS = new Set(['gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-3.8-flash']);
 const MAX_BODY = 12 * 1024 * 1024;
 const LIMIT = { requests: 40, windowMs: 10 * 60 * 1000 };
@@ -33,21 +33,7 @@ export default {
     try { body = await request.json(); } catch { return new Response('Bad JSON', { status: 400, headers: h }); }
 
     let upstream;
-    if (url.pathname.endsWith('/claude')) {
-      if (!env.ANTHROPIC_API_KEY) return new Response('Claude not configured', { status: 501, headers: h });
-      if (!CLAUDE_MODELS.has(body.model)) body.model = 'claude-opus-5-5';
-      body.max_tokens = Math.min(body.max_tokens || 8000, 8000);
-      upstream = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-api-key': env.ANTHROPIC_API_KEY,
-          'anthropic-version': '2026-10-21',
-          'anthropic-beta': 'server-side-fallback-2026-07-01',
-        },
-        body: JSON.stringify(body),
-      });
-    } else if (url.pathname.endsWith('/gemini')) {
+    if (url.pathname.endsWith('/gemini')) {
       if (!env.GEMINI_API_KEY) return new Response('Gemini not configured', { status: 501, headers: h });
       const model = GEMINI_MODELS.has(url.searchParams.get('model')) ? url.searchParams.get('model') : 'gemini-3.5-flash-lite';
       if (body.generationConfig) body.generationConfig.maxOutputTokens = Math.min(body.generationConfig.maxOutputTokens || 8000, 8000);

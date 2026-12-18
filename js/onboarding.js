@@ -1,8 +1,9 @@
 /**
  * First launch: a 3-card welcome story, then a warm 5-step onboarding.
- *  Story: what Hamdast does · memories stay on your phone · it adapts to you
+ *  Story: "I belong only to you" · honest privacy · it adapts to you
  *  1. Language & welcome   2. Country / city   3. Financial breathing room
- *  4. Vibe & closeness (+ Hamdast's face)   5. What weighs on you now
+ *  4. Vibe & closeness (+ Yaren's face)   5. What weighs on you now
+ * A FA | TR | EN switcher sits at the top of every card.
  * Each answer is saved to the encrypted memory engine as soon as it is given.
  */
 import { LANGUAGES, langInfo, AVATARS, avatarEmoji, VIBES } from './config.js';
@@ -10,6 +11,7 @@ import { state, updateProfile, saveSettings } from './memory.js';
 import { t, setUiLang } from './i18n.js';
 import { canListen, listen, stopListening } from './speech.js';
 import { applyDirection, esc } from './ui-helpers.js';
+import { wirePlaceInputs } from './places.js';
 
 const root = () => document.getElementById('onboarding');
 
@@ -24,10 +26,19 @@ function detectLanguage() {
 
 const STEPS = 5;
 
+/** The same FA | TR | EN segmented switcher as the header. */
+function langSwitchHtml() {
+  const cur = state.profile.language;
+  return `<div class="lang-switch ob-lang" role="group" aria-label="${t('langSwitch')}">${['fa', 'tr', 'en']
+    .map((c) => `<button type="button" data-lang="${c}" lang="${c}" class="${c === cur ? 'on' : ''}" aria-pressed="${c === cur}">${c.toUpperCase()}</button>`)
+    .join('')}</div>`;
+}
+
 function shell(step, inner) {
   const dots = Array.from({ length: STEPS }, (_, i) => `<span class="dot ${i < step ? 'on' : ''}"></span>`).join('');
   return `
     <div class="ob-card" role="dialog" aria-modal="true" aria-labelledby="ob-title">
+      ${langSwitchHtml()}
       <div class="ob-dots" aria-label="${step}/${STEPS}">${dots}</div>
       <div class="avatar big" style="margin:0 auto" aria-hidden="true">${avatarEmoji(state.settings.hamdastAvatar)}</div>
       ${inner}
@@ -39,21 +50,20 @@ function showIntro() {
   return new Promise((resolve) => {
     const el = document.getElementById('intro');
     const cards = [
-      ['🤝', 'intro1Title', 'intro1Body'],
-      ['🔒', 'intro2Title', 'intro2Body'],
+      ['💚', 'intro1Title', 'intro1Body'],
+      ['🔐', 'intro2Title', 'intro2Body', 'intro2Small'],
       ['🌱', 'intro3Title', 'intro3Body'],
     ];
     let index = 0;
     const render = () => {
       el.innerHTML = `
-        <div class="lang-more" style="justify-content:flex-end">
-          ${LANGUAGES.filter((l) => l.ui).map((l) => `<button class="chip lang ${l.code === state.profile.language ? 'selected' : ''}" data-lang="${l.code}">${l.label}</button>`).join('')}
-        </div>
+        <div class="intro-top">${langSwitchHtml()}</div>
         <div class="intro-track" dir="ltr">
-          ${cards.map(([icon, title, body], i) => `
+          ${cards.map(([icon, title, body, small], i) => `
             <section class="intro-card" dir="${document.documentElement.dir}" aria-hidden="${i !== index}">
               <div class="intro-art" aria-hidden="true">${icon}</div>
               <h2>${t(title)}</h2><p>${t(body)}</p>
+              ${small ? `<p class="intro-small">${t(small)}</p>` : ''}
             </section>`).join('')}
         </div>
         <div class="intro-foot">
@@ -78,6 +88,7 @@ function showIntro() {
         state.profile.language = b.dataset.lang;
         setUiLang(b.dataset.lang);
         applyDirection(b.dataset.lang);
+        try { localStorage.setItem('hamdast.ui', b.dataset.lang); } catch { /* ignore */ }
         render();
       }));
     };
@@ -122,6 +133,7 @@ export async function startOnboarding(onDone) {
           setUiLang(p.language);
           applyDirection(p.language);
           updateProfile({ language: p.language });
+          try { localStorage.setItem('hamdast.ui', p.language); } catch { /* ignore */ }
           render();
         }),
       );
@@ -132,12 +144,13 @@ export async function startOnboarding(onDone) {
         <h1 id="ob-title" class="ob-title">${t('ob2Title')}</h1>
         <p class="ob-body">${t('ob2Body')}</p>
         <label class="field"><span>${t('country')}</span>
-          <input id="ob-country" autocomplete="country-name" placeholder="${t('countryPh')}" value="${esc(p.country)}"></label>
+          <input id="ob-country" autocomplete="off" placeholder="${t('countryPh')}" value="${esc(p.country)}"></label>
         <label class="field"><span>${t('city')}</span>
-          <input id="ob-city" autocomplete="address-level2" placeholder="${t('cityPh')}" value="${esc(p.city)}"></label>
+          <input id="ob-city" autocomplete="off" placeholder="${t('cityPh')}" value="${esc(p.city)}"></label>
         <div class="ob-actions">
           <button class="btn ghost" data-back>${t('back')}</button>
           <button class="btn primary" data-next>${t('next')}</button></div>`);
+      wirePlaceInputs(el.querySelector('#ob-country'), el.querySelector('#ob-city'), p.language);
       el.querySelector('#ob-country').focus();
     }
 
@@ -219,6 +232,18 @@ export async function startOnboarding(onDone) {
       });
     }
 
+    if (step !== 1) {
+      el.querySelectorAll('.ob-lang [data-lang]').forEach((btn) => btn.addEventListener('click', () => {
+        if (step === 2) p.country = el.querySelector('#ob-country').value.trim(), p.city = el.querySelector('#ob-city').value.trim();
+        if (step === 5) p.focus = el.querySelector('#ob-focus').value;
+        p.language = btn.dataset.lang;
+        setUiLang(p.language);
+        applyDirection(p.language);
+        updateProfile({ language: p.language });
+        try { localStorage.setItem('hamdast.ui', p.language); } catch { /* ignore */ }
+        render();
+      }));
+    }
     el.querySelector('[data-next]')?.addEventListener('click', next);
     el.querySelector('[data-back]')?.addEventListener('click', () => { step -= 1; render(); });
     el.querySelector('[data-finish]')?.addEventListener('click', finish);

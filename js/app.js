@@ -1,17 +1,19 @@
 /**
- * Hamdast — main app controller.
+ * Yaren — main app controller.
  * Wires the memory engine, onboarding, chat UI, lifelines, voice and AI layer.
  */
-import { APP_VERSION, LANGUAGES, langInfo, AVATARS, avatarEmoji, VIBES, PROXY_API_URL } from './config.js';
+import { APP_VERSION, APP_NAME, LANGUAGES, langInfo, AVATARS, avatarEmoji, VIBES, PROXY_API_URL, SUPPORT_URL } from './config.js';
 import * as memory from './memory.js';
 import { state } from './memory.js';
-import { ask, consult, detectConsultTarget, parseReply, MODEL_NAMES, mainBrain, proxyBase } from './ai.js';
+import { ask, parseReply, mainBrain } from './ai.js';
+import { detectCrisis, crisisCardHtml, isDistressed } from './safety.js';
 import { openCanvas } from './canvas.js';
-import { t, setUiLang } from './i18n.js';
+import { t, setUiLang, UI_LANGS, uiLang } from './i18n.js';
 import * as voice from './speech.js';
 import { startOnboarding } from './onboarding.js';
 import { requireUnlock, choosePin, verifyPin } from './lock.js';
 import { applyDirection, compressImage, esc, renderMarkdown, toast } from './ui-helpers.js';
+import { wirePlaceInputs } from './places.js';
 
 const $ = (sel) => document.querySelector(sel);
 const chatEl = $('#chat');
@@ -30,11 +32,21 @@ async function boot() {
   // Before unlocking, only non-sensitive preferences (UI language, theme) are readable.
   setUiLang(localStorage.getItem('hamdast.ui') || 'fa');
   applyDirection(localStorage.getItem('hamdast.ui') || 'fa');
-  applyTheme(localStorage.getItem('hamdast.theme') || 'auto');
+  applyTheme(localStorage.getItem('hamdast.theme') || 'dark');
   pinEnabled = await memory.hasPin();
   if (pinEnabled) await requireUnlock();
 
   await memory.init();
+  if (state.settings.theme !== 'light' && state.settings.theme !== 'dark') {
+    state.settings.theme = 'dark'; // v3: the soothing dark green theme is the default ('auto' is gone)
+    await memory.saveSettings();
+  }
+  if (state.settings.provider === 'claude' || 'claudeKey' in state.settings) {
+    // v3: Claude is gone; Yaren answers with Gemini only, matching the privacy statement.
+    if (state.settings.provider === 'claude') state.settings.provider = 'auto';
+    delete state.settings.claudeKey; delete state.settings.claudeModel;
+    await memory.saveSettings();
+  }
   applyTheme();
   setUiLang(state.profile.language || 'fa');
   applyDirection(state.profile.language);
@@ -55,16 +67,69 @@ async function boot() {
 
 function applyI18n() {
   document.querySelectorAll('[data-i18n]').forEach((el) => (el.textContent = t(el.dataset.i18n)));
+  // Persian header shows both spellings, stacked so it fits on small phones: "یارن" over "Yaren".
+  const brand = document.querySelector('.brand-name');
+  const [main, sub] = t('appName').split('•').map((x) => x.trim());
+  brand.innerHTML = sub ? `${esc(main)}<span class="brand-sub">${esc(sub)}</span>` : esc(main);
   document.querySelectorAll('[data-i18n-ph]').forEach((el) => (el.placeholder = t(el.dataset.i18nPh)));
   document.querySelectorAll('[data-i18n-label]').forEach((el) => el.setAttribute('aria-label', t(el.dataset.i18nLabel)));
-  document.title = `${t('appName')} · Hamdast`;
+  document.title = APP_NAME;
   $('#btn-mic').hidden = !voice.canListen;
+  renderLangSwitch();
+  refreshThemeButton();
 }
 
+const THEME_COLORS = { dark: '#071A15', light: '#E0F2FE' };
+
 function applyTheme(theme = state.settings.theme) {
+  if (theme !== 'light') theme = 'dark';
   try { localStorage.setItem('hamdast.theme', theme); } catch { /* ignore */ }
-  if (theme === 'auto') document.documentElement.removeAttribute('data-theme');
-  else document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.theme = theme;
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', THEME_COLORS[theme]));
+  refreshThemeButton();
+}
+
+function refreshThemeButton() {
+  const b = document.getElementById('btn-theme');
+  if (!b) return;
+  const dark = document.documentElement.dataset.theme !== 'light';
+  b.textContent = dark ? '🌙' : '☀️';
+  b.setAttribute('aria-pressed', String(dark));
+  b.title = `${t('themeToggle')} · ${t(dark ? 'themeDarkName' : 'themeLightName')}`;
+}
+
+async function toggleTheme() {
+  state.settings.theme = state.settings.theme === 'light' ? 'dark' : 'light';
+  applyTheme();
+  await memory.saveSettings();
+  toast(t(state.settings.theme === 'light' ? 'themeLightName' : 'themeDarkName'));
+  const sd = $('#drawer-settings');
+  if (!sd.hidden) renderSettingsDrawer(sd);
+}
+
+/** FA | TR | EN segmented control in the header. */
+function renderLangSwitch() {
+  const box = document.getElementById('lang-switch');
+  if (!box) return;
+  const cur = uiLang();
+  const order = ['fa', 'tr', 'en'].filter((c) => UI_LANGS.includes(c));
+  box.innerHTML = order.map((c) => `<button type="button" data-lang="${c}" class="${c === cur ? 'on' : ''}" aria-pressed="${c === cur}" lang="${c}">${c.toUpperCase()}</button>`).join('');
+  box.setAttribute('aria-label', t('langSwitch'));
+}
+
+async function switchLanguage(code) {
+  if (code === uiLang() && state.profile.language === code) return;
+  state.profile.language = code; // switch the screen at once, then save
+  try { localStorage.setItem('hamdast.ui', code); } catch { /* ignore */ }
+  setUiLang(code);
+  applyDirection(code);
+  applyI18n();
+  renderChat();
+  ['profile', 'settings'].forEach((w) => {
+    const d = $(`#drawer-${w}`);
+    if (!d.hidden) (w === 'profile' ? renderProfileDrawer : renderSettingsDrawer)(d);
+  });
+  await memory.updateProfile({ language: code });
 }
 
 /* =========================================================
@@ -107,27 +172,17 @@ function showDemoNote() {
   chatEl.appendChild(note);
 }
 
-/** Assistant HTML: markdown + copyable prompt cards + consultation details + live-search sources. */
+/** Assistant HTML: markdown + live-search sources (or a warning when live search was skipped) + crisis card. */
 function assistantHtml(msg, streaming = false) {
-  let html = renderMarkdown(msg.text || '');
-  html = html.replace(/<p>@@PROMPT(\d+)@@<\/p>/g, (_, i) => {
-    const prompt = msg.prompts?.[i] ?? '';
-    return `<div class="prompt-card">
-      <div class="prompt-head"><span>✨ ${esc(t('promptLabel'))}</span>
-        ${streaming ? '' : `<button class="copy-prompt" type="button" data-prompt="${i}">📋 ${esc(t('copyPrompt'))}</button>`}</div>
-      <pre dir="auto">${esc(prompt)}</pre></div>`;
-  });
-  if (msg.consulted && !streaming) {
-    html = `<div class="consult-badge">🤝 ${esc(t('consultedWith').replace('{m}', msg.consulted))}</div>` + html;
-    if (msg.expert) {
-      html += `<details class="expert"><summary>${esc(t('expertAnswer').replace('{m}', msg.consulted))}</summary>${renderMarkdown(msg.expert)}</details>`;
-    }
-  }
+  let html = renderMarkdown((msg.text || '').replace(/@@PROMPT\d+@@/g, ''));
   if (msg.sources?.length && !streaming) {
     html += `<details class="sources"><summary>🔎 ${esc(t('sources'))} (${msg.sources.length})</summary><ol>${msg.sources
       .map((s) => `<li><a href="${esc(s.uri)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a></li>`)
       .join('')}</ol></details>`;
+  } else if (msg.searchSkipped && !streaming && !msg.local) {
+    html += `<p class="search-off">${esc(t('searchOff'))}</p>`;
   }
+  if (msg.crisisCard) html = crisisCardHtml() + html;
   return html;
 }
 
@@ -156,7 +211,7 @@ function appendBubble(msg, isLast = true) {
   if (msg.role === 'user') {
     if (msg.thumb) bubble.insertAdjacentHTML('beforeend', `<img class="thumb" src="${msg.thumb}" alt="">`);
     if (msg.hasImage && !msg.thumb) bubble.insertAdjacentHTML('beforeend', `<div class="tag">${esc(t('docSent'))}</div>`);
-    const shown = msg.text.replace(/^\[AI GUIDE\]\s*/, '🤖 ').replace(/^\[CANVAS\]\s*/, '🎨 ');
+    const shown = msg.text.replace(/^\[AI GUIDE\]\s*/, '').replace(/^\[CANVAS\]\s*/, '🎨 ');
     bubble.insertAdjacentHTML('beforeend', `<p>${esc(shown).replace(/\n/g, '<br>')}</p>`);
   } else {
     bubble.innerHTML = assistantHtml(msg);
@@ -164,22 +219,15 @@ function appendBubble(msg, isLast = true) {
   body.appendChild(bubble);
   if (msg.searchWidget) body.appendChild(searchWidgetFrame(msg.searchWidget));
 
-  if (msg.role === 'assistant' && !msg.error) body.appendChild(actionRow(msg));
+  if (msg.role === 'assistant' && !msg.error && !msg.crisisCard) body.appendChild(actionRow(msg));
   if (msg.error) {
     const row = document.createElement('div');
     row.className = 'choices';
     const retry = document.createElement('button');
     retry.className = 'chip';
     retry.textContent = `↻ ${t('retry')}`;
-    retry.onclick = () => { wrap.remove(); runAssistant(msg.retryImage, msg.retryConsult); };
+    retry.onclick = () => { wrap.remove(); runAssistant(msg.retryImage); };
     row.appendChild(retry);
-    if (msg.needsKey) {
-      const open = document.createElement('button');
-      open.className = 'chip';
-      open.textContent = `⚙️ ${t('settings')}`;
-      open.onclick = () => openDrawer('settings');
-      row.appendChild(open);
-    }
     body.appendChild(row);
   }
   if (msg.role === 'assistant' && isLast && msg.choices?.length) body.appendChild(choiceRow(msg.choices));
@@ -188,7 +236,7 @@ function appendBubble(msg, isLast = true) {
   return { wrap, bubble };
 }
 
-/** Plain text of a reply, with prompts filled in (for Copy) or left out (for reading aloud). */
+/** Plain text of a reply (legacy v2 prompt placeholders filled in for Copy, left out for reading aloud). */
 function plainText(msg, withPrompts = true) {
   return (msg.text || '').replace(/@@PROMPT(\d+)@@/g, (_, i) => (withPrompts ? `\n${msg.prompts?.[i] ?? ''}\n` : ''));
 }
@@ -228,7 +276,49 @@ function toggleSpeak(msg, btn) {
   voice.speak(plainText(msg, false), state.profile.language, msg.id, state.profile.vibe, () => {
     btn.classList.remove('speaking');
     btn.textContent = `🔊 ${t('readAloud')}`;
-  });
+  }, voicePref());
+}
+
+const voicePref = () => ({
+  voiceURI: state.settings.voiceURI,
+  gender: state.settings.voiceGender,
+  pitch: state.settings.voicePitch,
+  rate: state.settings.voiceRate,
+});
+
+/** Settings → Voice: device voices for the chat language (female/male guessed from the name), pitch, speed. */
+function voiceFieldsHtml() {
+  if (!voice.canSpeak) return '';
+  const s = state.settings;
+  const list = voice.voicesFor(state.profile.language);
+  const sel = (v, cur) => (v === cur ? 'selected' : '');
+  const autoVal = s.voiceURI ? '' : `auto:${s.voiceGender || ''}`;
+  const g = (v) => { const x = voice.voiceGender(v); return x ? ` · ${t(x === 'female' ? 'voiceFemale' : 'voiceMale')}` : ''; };
+  return `<fieldset class="voice-box">
+      <legend>🗣️ ${esc(t('voiceSection'))}</legend>
+      <label class="field"><span>${esc(t('voicePick'))}</span><select name="voice">
+        <option value="auto:" ${sel('auto:', autoVal)}>${esc(t('voiceAuto'))}</option>
+        <option value="auto:female" ${sel('auto:female', autoVal)}>${esc(t('voiceAutoFemale'))}</option>
+        <option value="auto:male" ${sel('auto:male', autoVal)}>${esc(t('voiceAutoMale'))}</option>
+        ${list.map((v) => `<option value="${esc(v.voiceURI)}" ${sel(v.voiceURI, s.voiceURI)}>${esc(v.name)} (${esc(v.lang)})${esc(g(v))}</option>`).join('')}
+      </select></label>
+      ${list.length ? '' : `<p class="muted small">${esc(t('voiceNone'))}</p>`}
+      <label class="field"><span>${esc(t('voicePitch'))} <output data-out="voicePitch">${Number(s.voicePitch || 1).toFixed(1)}</output></span>
+        <input type="range" name="voicePitch" min="0.5" max="1.5" step="0.1" value="${Number(s.voicePitch || 1)}"></label>
+      <label class="field"><span>${esc(t('voiceRate'))} <output data-out="voiceRate">${Number(s.voiceRate || 1).toFixed(1)}×</output></span>
+        <input type="range" name="voiceRate" min="0.6" max="1.6" step="0.1" value="${Number(s.voiceRate || 1)}"></label>
+      <button class="btn" type="button" data-voice-test>▶️ ${esc(t('voiceTest'))}</button>
+    </fieldset>`;
+}
+
+/** Read the voice fields from the settings form into state.settings. */
+function readVoiceFields(form) {
+  const v = form.querySelector('[name="voice"]');
+  if (!v) return;
+  if (v.value.startsWith('auto:')) { state.settings.voiceURI = ''; state.settings.voiceGender = v.value.slice(5); }
+  else { state.settings.voiceURI = v.value; state.settings.voiceGender = ''; }
+  state.settings.voicePitch = Number(form.querySelector('[name="voicePitch"]').value) || 1;
+  state.settings.voiceRate = Number(form.querySelector('[name="voiceRate"]').value) || 1;
 }
 
 function choiceRow(choices) {
@@ -256,7 +346,7 @@ function scrollToEnd(smooth = true) {
   requestAnimationFrame(() => chatEl.scrollTo({ top: chatEl.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }));
 }
 
-/** A message from Hamdast that is shown locally and never sent to the AI. */
+/** A message from Yaren that is shown locally and never sent to the AI. */
 function addLocalAssistant(text) {
   const msg = memory.addMessage({ role: 'assistant', text, local: true });
   clearChoices();
@@ -279,11 +369,13 @@ async function send(text, image = null) {
   chatEl.querySelector('.sys-note')?.remove();
   chatEl.querySelector('[data-id="welcome"]')?.remove();
 
+  const crisis = detectCrisis(text);
   const userMsg = memory.addMessage({
     role: 'user',
     text,
     hasImage: !!image,
     thumb: image?.thumb,
+    crisis: crisis || undefined,
   });
   appendBubble(userMsg);
   input.value = '';
@@ -291,11 +383,15 @@ async function send(text, image = null) {
   clearAttachment();
   scrollToEnd();
 
-  // "Ask Claude / Gemini about…" → Multi-AI Consultation
-  await runAssistant(image, detectConsultTarget(text));
+  // Safety first: hard-coded emergency numbers appear on the device at once, before (and whatever) the AI answers.
+  if (crisis) {
+    const card = memory.addMessage({ role: 'assistant', text: '', local: true, crisisCard: true });
+    appendBubble(card, false);
+  }
+  await runAssistant(image, crisis);
 }
 
-async function runAssistant(image, consultTarget = null) {
+async function runAssistant(image, crisis = false) {
   if (!navigator.onLine && mainBrain() !== 'demo') toast(t('offline'));
   const { wrap, bubble } = appendBubble({ id: 'pending', role: 'assistant', text: '' }, false);
   wrap.querySelector('.msg-actions')?.remove();
@@ -308,32 +404,23 @@ async function runAssistant(image, consultTarget = null) {
   inFlight = new AbortController();
   const imagePart = image ? { mime: image.mime, data: image.data } : null;
   const onText = (soFar) => {
-    const { text, prompts } = parseReply(soFar);
-    if (text) bubble.innerHTML = assistantHtml({ text, prompts }, true);
+    const { text } = parseReply(soFar);
+    if (text) bubble.innerHTML = assistantHtml({ text }, true);
     nearBottom() && scrollToEnd(false);
   };
   try {
-    const result = consultTarget
-      ? await consult({
-          target: consultTarget,
-          image: imagePart,
-          signal: inFlight.signal,
-          onText,
-          onStatus: (phase, name) => { bubble.innerHTML = typing(t(phase === 'asking' ? 'asking' : 'explaining').replace('{m}', name)); },
-        })
-      : await ask({ image: imagePart, signal: inFlight.signal, onText });
+    const result = await ask({ image: imagePart, signal: inFlight.signal, onText });
 
-    const { text, choices, remember, prompts } = parseReply(result.text);
+    const { text, choices, remember } = parseReply(result.text);
     wrap.remove();
     const msg = memory.addMessage({
       role: 'assistant',
       text: text || '…',
       choices,
-      prompts,
       sources: result.sources?.length ? result.sources : undefined,
       searchWidget: result.searchWidget || undefined,
-      consulted: result.consulted,
-      expert: result.expert,
+      searchSkipped: (!result.sources?.length && result.searchSkipped) || undefined,
+      crisis: crisis || undefined,
     });
     appendBubble(msg);
 
@@ -351,15 +438,12 @@ async function runAssistant(image, consultTarget = null) {
     wrap.remove();
     if (err.name !== 'AbortError') {
       console.error(err);
-      const keyNote = err.needsKey ? t('consultNeedsKey').replace('{m}', MODEL_NAMES[err.needsKey]) : `${t('errorPrefix')}\n\n\`${err.message}\``;
       appendBubble({
         id: 'err-' + Date.now(),
         role: 'assistant',
         error: true,
-        needsKey: err.needsKey,
         retryImage: image,
-        retryConsult: consultTarget,
-        text: keyNote,
+        text: `${t('errorPrefix')}\n\n\`${err.message}\``,
       });
     }
   } finally {
@@ -438,7 +522,6 @@ function clearAttachment() {
 function closeSheets() {
   $('#nav-sheet').hidden = true;
   $('#doc-sheet').hidden = true;
-  $('#guide-sheet').hidden = true;
 }
 
 function toggleDocSheet() {
@@ -466,27 +549,16 @@ function toggleNavSheet() {
   sheet.hidden = false;
 }
 
-/** 4th lifeline: AI Guide & Prompt Maker + Multi-AI Consultation. */
-function toggleGuideSheet() {
-  const sheet = $('#guide-sheet');
-  const willOpen = sheet.hidden;
+/** 4th lifeline: the feelings canvas 🎨. */
+function openFeelingsCanvas() {
   closeSheets();
-  if (!willOpen) return;
-  const examples = t('guideEx').split('|');
-  sheet.innerHTML = `<div class="sheet-title">${esc(t('guideTitle'))}</div>
-    <form class="guide-form"><input name="task" dir="auto" placeholder="${esc(t('guidePh'))}" enterkeyhint="go">
-      <button class="btn primary" type="submit">${esc(t('guideGo'))}</button></form>
-    <div class="chip-wrap">${examples.map((e) => `<button class="chip" data-task="${esc(e)}">${esc(e)}</button>`).join('')}</div>
-    <div class="sheet-sub">${esc(t('consultTitle'))}</div>
-    <div class="chip-wrap">
-      <button class="chip consult" data-consult="consultClaude">🟠 Claude</button>
-      <button class="chip consult" data-consult="consultGemini">🔵 Gemini</button></div>`;
-  const go = (task) => task.trim() && send(t('guideQ').replace('{task}', task.trim()));
-  sheet.querySelector('form').onsubmit = (e) => { e.preventDefault(); go(e.target.task.value); };
-  sheet.querySelectorAll('[data-task]').forEach((b) => (b.onclick = () => go(b.dataset.task)));
-  sheet.querySelectorAll('[data-consult]').forEach((b) => (b.onclick = () => send(t(b.dataset.consult))));
-  sheet.hidden = false;
-  sheet.querySelector('input').focus();
+  openCanvas({
+    onSend: async (blob) => {
+      const img = await compressImage(blob, 1200, 0.85);
+      const thumb = await compressImage(blob, 320, 0.7);
+      send(t('canvasPrompt'), { ...img, thumb: thumb.preview });
+    },
+  });
 }
 
 function startTalk() {
@@ -537,8 +609,8 @@ function renderProfileDrawer(el) {
       <label class="field"><span>${esc(t('language'))}</span><select name="language">
         ${LANGUAGES.map((l) => `<option value="${l.code}" ${p.language === l.code ? 'selected' : ''}>${l.label}</option>`).join('')}</select></label>
       <div class="row2">
-        <label class="field"><span>${esc(t('country'))}</span><input name="country" value="${esc(p.country)}"></label>
-        <label class="field"><span>${esc(t('city'))}</span><input name="city" value="${esc(p.city)}"></label>
+        <label class="field"><span>${esc(t('country'))}</span><input name="country" autocomplete="off" value="${esc(p.country)}"></label>
+        <label class="field"><span>${esc(t('city'))}</span><input name="city" autocomplete="off" value="${esc(p.city)}"></label>
       </div>
       <label class="field"><span>${esc(t('finance'))}</span><select name="finance">
         <option value=""></option>${finOpt('crisis', 'finCrisis')}${finOpt('tight', 'finTight')}${finOpt('stable', 'finStable')}</select></label>
@@ -564,9 +636,13 @@ function renderProfileDrawer(el) {
     <div class="danger-zone">
       <button class="btn ghost" data-clear>${esc(t('clearChat'))}</button>
       <button class="btn danger" data-wipe>${esc(t('wipeAll'))}</button>
-    </div>`;
+    </div>
+    ${SUPPORT_URL && !isDistressed() ? `<div class="support-box">
+      <a class="support-link" href="${esc(SUPPORT_URL)}" target="_blank" rel="noopener noreferrer">☕ ${esc(t('supportLink'))}</a>
+      <p class="muted small">${esc(t('supportNote'))}</p></div>` : ''}`;
 
   el.querySelector('[data-close]').onclick = closeDrawers;
+  wirePlaceInputs(el.querySelector('[name="country"]'), el.querySelector('[name="city"]'), p.language);
   el.querySelector('#profile-form').onsubmit = async (e) => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(e.target));
@@ -577,7 +653,7 @@ function renderProfileDrawer(el) {
     toast(t('saved'));
     renderProfileDrawer(el);
   };
-  // Photo & Hamdast avatar
+  // Photo & Yaren's avatar
   el.querySelector('[data-photo]').onclick = () => $('#file-photo').click();
   el.querySelector('[data-photo-remove]')?.addEventListener('click', async () => {
     await memory.updateProfile({ photo: '' });
@@ -600,7 +676,7 @@ function renderProfileDrawer(el) {
     const pass = passOk();
     if (!pass) return;
     const blob = await memory.exportEncryptedBackup(pass);
-    const name = `hamdast-backup-${new Date().toISOString().slice(0, 10)}.hamdast.json`;
+    const name = `yaren-backup-${new Date().toISOString().slice(0, 10)}.hamdast.json`;
     const file = new File([blob], name, { type: 'application/json' });
     const summary = memory.readableSummary({
       title: t('sumTitle'), name: t('name'), location: t('sumLocation'), family: t('family'), challenges: t('challenges'), notes: t('notes'),
@@ -654,8 +730,9 @@ function renderSettingsDrawer(el) {
   const s = state.settings;
   const current = s.provider === 'proxy' ? 'auto' : s.provider;
   const prov = (v, k) => `<option value="${v}" ${current === v ? 'selected' : ''}>${esc(t(k))}</option>`;
+  const themeNow = s.theme === 'light' ? 'light' : 'dark';
   const live = mainBrain() !== 'demo';
-  const theme = (v, k) => `<option value="${v}" ${s.theme === v ? 'selected' : ''}>${esc(t(k))}</option>`;
+  const theme = (v, k) => `<option value="${v}" ${themeNow === v ? 'selected' : ''}>${esc(t(k))}</option>`;
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   el.innerHTML = `
@@ -663,18 +740,17 @@ function renderSettingsDrawer(el) {
     <div class="server-status ${live ? '' : 'off'}">${live ? '💗 ' + esc(t('serverOk')) : '🌙 ' + esc(t('serverNone'))}</div>
     <form id="settings-form" class="stack" style="margin-top:.8rem">
       <label class="field"><span>${esc(t('theme'))}</span><select name="theme">
-        ${theme('auto', 'themeAuto')}${theme('light', 'themeLight')}${theme('dark', 'themeDark')}</select></label>
+        ${theme('dark', 'themeDarkName')}${theme('light', 'themeLightName')}</select></label>
       <label class="switch"><input type="checkbox" name="autoSpeak" ${s.autoSpeak ? 'checked' : ''}><span>🔊 ${esc(t('autoSpeak'))}</span></label>
+      ${voiceFieldsHtml()}
       <details class="advanced" ${s.advanced ? 'open' : ''}>
       <summary>🛠️ ${esc(t('advanced'))}</summary>
       <div class="stack">
-      <label class="field"><span>🧠 ${esc(t('mainBrain'))}</span><select name="provider">
-        ${prov('auto', 'provAuto')}${prov('claude', 'provClaude')}${prov('gemini', 'provGemini')}${prov('demo', 'provDemo')}</select></label>
+      <label class="field"><span>🧠 ${esc(t('advanced'))}</span><select name="provider">
+        ${prov('auto', 'provAuto')}${prov('gemini', 'provGemini')}${prov('demo', 'provDemo')}</select></label>
       <fieldset class="keys">
         <legend>🔑 ${esc(t('keysSection'))}</legend>
         <p class="muted small">${esc(t('keysNote'))}</p>
-        <label class="field"><span>🟠 Claude — ${esc(t('apiKey'))}</span><input name="claudeKey" type="password" autocomplete="off" dir="ltr" placeholder="sk-ant-…" value="${esc(s.claudeKey)}"></label>
-        <label class="field"><span>${esc(t('model'))} (Claude)</span><input name="claudeModel" dir="ltr" value="${esc(s.claudeModel)}"></label>
         <label class="field"><span>🔵 Gemini — ${esc(t('apiKey'))}</span><input name="geminiKey" type="password" autocomplete="off" dir="ltr" placeholder="AIza…" value="${esc(s.geminiKey)}"></label>
         <label class="field"><span>${esc(t('model'))} (Gemini)</span><input name="geminiModel" dir="ltr" value="${esc(s.geminiModel)}"></label>
         <label class="switch"><input type="checkbox" name="webSearch" ${s.webSearch !== false ? 'checked' : ''}><span>🔎 ${esc(t('webSearch'))}</span></label>
@@ -695,28 +771,35 @@ function renderSettingsDrawer(el) {
     </section>
     <div class="stack" style="margin-top:1rem">
       ${standalone ? '' : deferredInstall ? `<button class="btn" data-install>📲 ${esc(t('install'))}</button>` : isIos ? `<p class="muted small">📲 ${esc(t('installIos'))}</p>` : ''}
-      <p class="muted small">Hamdast v${APP_VERSION}</p>
+      <p class="muted small">🔐 ${esc(t('privacyLine'))}</p>
+      <p class="muted small">${APP_NAME} v${APP_VERSION}</p>
     </div>`;
 
   const form = el.querySelector('#settings-form');
   form.querySelector('details.advanced').ontoggle = (e) => { state.settings.advanced = e.target.open; memory.saveSettings(); };
   el.querySelector('[data-close]').onclick = closeDrawers;
+  form.querySelectorAll('input[type="range"]').forEach((r) => r.addEventListener('input', () => {
+    form.querySelector(`[data-out="${r.name}"]`).textContent = Number(r.value).toFixed(1) + (r.name === 'voiceRate' ? '×' : '');
+  }));
+  form.querySelector('[data-voice-test]')?.addEventListener('click', () => {
+    readVoiceFields(form);
+    voice.speak(t('voiceTestText'), state.profile.language, 'voice-test', state.profile.vibe, null, voicePref());
+  });
   form.onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(form);
     Object.assign(state.settings, {
       provider: fd.get('provider'),
-      claudeKey: (fd.get('claudeKey') ?? s.claudeKey).trim(),
       geminiKey: (fd.get('geminiKey') ?? s.geminiKey).trim(),
-      claudeModel: (fd.get('claudeModel') || s.claudeModel).trim(),
       geminiModel: (fd.get('geminiModel') || s.geminiModel).trim(),
       proxyUrl: (fd.get('proxyUrl') ?? s.proxyUrl).trim(),
       theme: fd.get('theme'),
       autoSpeak: fd.get('autoSpeak') === 'on',
       webSearch: fd.get('webSearch') === 'on',
     });
-    await memory.saveSettings();
+    readVoiceFields(form);
     applyTheme();
+    await memory.saveSettings();
     toast(t('saved'));
     closeDrawers();
     renderChat();
@@ -762,24 +845,20 @@ function wireEvents() {
   $('#life-doc').addEventListener('click', toggleDocSheet);
   $('#life-nav').addEventListener('click', toggleNavSheet);
   $('#life-talk').addEventListener('click', startTalk);
-  $('#life-guide').addEventListener('click', toggleGuideSheet);
+  $('#life-canvas').addEventListener('click', openFeelingsCanvas);
+  $('#btn-theme').addEventListener('click', toggleTheme);
+  $('#lang-switch').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-lang]');
+    if (b) switchLanguage(b.dataset.lang);
+  });
   $('#btn-voice').addEventListener('click', async () => {
     state.settings.autoSpeak = !state.settings.autoSpeak;
     if (!state.settings.autoSpeak) voice.stopSpeaking();
-    await memory.saveSettings();
     refreshHeader();
+    await memory.saveSettings();
     toast(t(state.settings.autoSpeak ? 'voiceOn' : 'voiceOff'));
   });
-  $('#btn-canvas').addEventListener('click', () => {
-    closeSheets();
-    openCanvas({
-      onSend: async (blob) => {
-        const img = await compressImage(blob, 1200, 0.85);
-        const thumb = await compressImage(blob, 320, 0.7);
-        send(t('canvasPrompt'), { ...img, thumb: thumb.preview });
-      },
-    });
-  });
+
   $('#file-photo').addEventListener('change', async (e) => {
     const f = e.target.files?.[0];
     e.target.value = '';
@@ -788,23 +867,6 @@ function wireEvents() {
     await memory.updateProfile({ photo: img.preview });
     renderChat();
     if (!$('#drawer-profile').hidden) renderProfileDrawer($('#drawer-profile'));
-  });
-  // One-tap "Copy prompt" on prompt cards
-  chatEl.addEventListener('click', async (e) => {
-    const btn = e.target.closest('.copy-prompt');
-    if (!btn) return;
-    const msg = state.history.find((m) => m.id === btn.closest('.msg')?.dataset.id);
-    const prompt = msg?.prompts?.[btn.dataset.prompt];
-    if (!prompt) return;
-    try {
-      await navigator.clipboard.writeText(prompt);
-    } catch {
-      const ta = Object.assign(document.createElement('textarea'), { value: prompt });
-      document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
-    }
-    btn.textContent = `✅ ${t('copied')}`;
-    setTimeout(() => (btn.textContent = `📋 ${t('copyPrompt')}`), 2000);
-    toast(t('promptCopied'));
   });
   $('#btn-camera').addEventListener('click', () => $('#file-camera').click());
   $('#btn-gallery').addEventListener('click', () => $('#file-gallery').click());
@@ -830,6 +892,11 @@ function wireEvents() {
   });
 
   addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; });
+  // Device voices load late on some phones: refresh the voice list if Settings is open and still empty.
+  voice.onVoicesChanged(() => {
+    const d = $('#drawer-settings');
+    if (!d.hidden && d.querySelectorAll('[name="voice"] option').length <= 3) renderSettingsDrawer(d);
+  });
 }
 
 function downloadBlob(blob, name) {
@@ -848,7 +915,7 @@ function registerServiceWorker() {
 
 boot().catch((err) => {
   console.error(err);
-  document.body.insertAdjacentHTML('beforeend', `<p style="padding:1rem">Hamdast could not start: ${esc(err.message)}</p>`);
+  document.body.insertAdjacentHTML('beforeend', `<p style="padding:1rem">Yaren could not start: ${esc(err.message)}</p>`);
 });
 
 // Exposed for debugging in the browser console.

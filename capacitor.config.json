@@ -1,0 +1,19 @@
+{
+  "appId": "app.yaren.companion",
+  "appName": "Yaren",
+  "webDir": "www",
+  "backgroundColor": "#071A15",
+  "server": {
+    "url": "https://kind-friend-six.vercel.app",
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "backgroundColor": "#071A15",
+    "allowMixedContent": false
+  },
+  "ios": {
+    "backgroundColor": "#071A15",
+    "contentInset": "always"
+  }
+}

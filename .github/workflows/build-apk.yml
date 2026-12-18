@@ -1,0 +1,117 @@
+# Builds an installable Android APK of Yaren with Capacitor.
+# The app shell opens the live site (https://kind-friend-six.vercel.app, see capacitor.config.json),
+# so the APK always shows the latest version and talks to the same /api/gemini.
+#
+# Where to download it:
+#   - every run: Actions → "Build Android APK" → the run → Artifacts → yaren-android-apk
+#   - pushes to main: Releases → "Yaren Android (latest)" → yaren.apk
+# The APK is debug-signed (fine for installing on your own phones). For Google Play,
+# add a release keystore as repository secrets and switch to assembleRelease.
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Collect the web app into www/
+        run: |
+          mkdir -p www
+          cp -r index.html manifest.json service-worker.js css js icons www/
+
+      - name: Install Capacitor
+        run: npm install --no-save --no-audit --no-fund @capacitor/core@9 @capacitor/cli@9 @capacitor/android@9 @capacitor/assets@4
+
+      - name: Add the Android project
+        run: npx cap add android
+
+      - name: App icon and splash (dark forest green)
+        run: |
+          mkdir -p assets
+          cp icons/icon-512.png assets/icon-only.png
+          cp icons/icon-maskable-512.png assets/icon-foreground.png
+          cp icons/icon-background.png assets/icon-background.png
+          cp icons/splash/splash-1290x2796.png assets/splash.png
+          cp icons/splash/splash-1290x2796.png assets/splash-dark.png
+          npx capacitor-assets generate --android \
+            --iconBackgroundColor '#071A15' --iconBackgroundColorDark '#071A15' \
+            --splashBackgroundColor '#071A15' --splashBackgroundColorDark '#071A15'
+
+      - name: Allow microphone and camera
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          for P in RECORD_AUDIO MODIFY_AUDIO_SETTINGS CAMERA; do
+            grep -q "android.permission.$P" "$M" || sed -i "s#</manifest>#    <uses-permission android:name=\"android.permission.$P\" />\n</manifest>#" "$M"
+          done
+
+      - uses: gradle/actions/setup-gradle@v4   # caches Gradle downloads between runs
+
+      - name: Use Google's Maven Central mirror first
+        # repo.maven.apache.org rate-limits busy CI runners (HTTP 429); Google's official mirror doesn't.
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle <<'GRADLE'
+          def MIRROR = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          def prepend = { RepositoryHandler repos ->
+            def m = repos.maven { url MIRROR; name 'GoogleMavenCentralMirror' }
+            repos.remove(m)
+            repos.add(0, m)
+          }
+          beforeSettings { settings ->
+            prepend(settings.pluginManagement.repositories)
+            prepend(settings.dependencyResolutionManagement.repositories)
+          }
+          allprojects {
+            prepend(buildscript.repositories)
+            prepend(repositories)
+          }
+          GRADLE
+
+      - name: Sync and build
+        run: |
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          for i in 1 2 3; do ./gradlew assembleDebug && break; [ $i = 3 ] && exit 1; echo "retrying in 30 s"; sleep 30; done
+          cp app/build/outputs/apk/debug/app-debug.apk ../yaren.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yaren-android-apk
+          path: yaren.apk
+          if-no-files-found: error
+
+      - name: Publish as the "latest" release (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-latest --yes --cleanup-tag || true
+          gh release create android-latest yaren.apk \
+            --title "Yaren Android (latest)" \
+            --notes "Built from ${GITHUB_SHA::7}. Download yaren.apk on your Android phone and open it to install (allow 'install unknown apps' when asked)." \
+            --prerelease --target "$GITHUB_SHA"

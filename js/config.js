@@ -1,20 +1,21 @@
 /**
- * Hamdast — configuration & the AI's "brain and soul".
+ * Yaren (یارن) — configuration & the AI's "brain and soul".
  *
- * SYSTEM_PROMPT is the product brief's prompt, word for word, followed by the
- * v2.0 additions (texting-style voice, mood mirroring, closeness/vibe, and
- * relationship & sexual wellness support).
- * APP_PROTOCOL is a separate, clearly-labelled technical addendum that tells the
- * model HOW to format its output so the app can render choice buttons and update
- * memory, plus a short safety layer for crisis situations. Keeping them separate
- * means the brief's prompt stays untouched and easy to audit.
+ * SYSTEM_PROMPT is the product brief's prompt plus the v2 tone/wellness sections
+ * and the v3 legal-safety rules. APP_PROTOCOL is a separate technical addendum
+ * that tells the model HOW to format its output so the app can render choice
+ * buttons and update memory, plus the safety layer. CRISIS_LINES are hard-coded,
+ * verified numbers that the app shows itself (not left to the model).
  */
 
-export const APP_VERSION = '2.0.0';
+export const APP_VERSION = '3.1.0';
+
+/** The app's name. Persian UI shows "یارن • Yaren" (see i18n appName). */
+export const APP_NAME = 'Yaren';
 
 /**
  * Central proxy endpoint (zero-friction mode).
- * '/api' = the Vercel Functions in /api (api/gemini.js, api/claude.js), served
+ * '/api' = the Vercel Function api/gemini.js, served
  * from the same domain as the app (e.g. https://kind-friend-six.vercel.app/api),
  * so no ISP block on workers.dev can affect it. The keys live in Vercel's
  * Environment Variables, so everyday users chat right away without any key.
@@ -22,7 +23,59 @@ export const APP_VERSION = '2.0.0';
  */
 export const PROXY_API_URL = '/api';
 
-export const SYSTEM_PROMPT = `You are "Hamdast" (همدست), a deeply empathetic, wise, protective, and practical life companion living on the user's smartphone.
+/**
+ * Voluntary support link, shown quietly in the 🫶 menu only (never in chat, never
+ * when the user seems distressed). Leave '' to hide it until a real page exists,
+ * e.g. 'https://ko-fi.com/your-page'.
+ */
+export const SUPPORT_URL = '';
+
+/**
+ * Hard-coded emergency & crisis numbers, checked December 2026 against official
+ * sources (Turkish Presidency of Migration Management emergency leaflet,
+ * aile.gov.tr, UNHCR Iran help page). Shown by the app's crisis card and given
+ * to the model as the only numbers it may quote. Keyed by lower-case country
+ * names/aliases in fa / tr / en.
+ */
+export const CRISIS_LINES = [
+  {
+    id: 'tr',
+    names: ['turkey', 'türkiye', 'turkiye', 'tr', 'ترکیه', 'turkiye cumhuriyeti'],
+    lines: [
+      { num: '112', label: { en: 'Emergency (ambulance, police, fire)', tr: 'Acil çağrı (ambulans, polis, itfaiye)', fa: 'اورژانس (آمبولانس، پلیس، آتش‌نشانی)' } },
+      { num: '155', label: { en: 'Police', tr: 'Polis imdat', fa: 'پلیس' } },
+      { num: '156', label: { en: 'Gendarmerie (villages, small towns)', tr: 'Jandarma (köy ve kasabalar)', fa: 'ژاندارمری (روستاها و شهرهای کوچک)' } },
+      { num: '183', label: { en: 'ALO 183: violence, family, women & child support', tr: 'ALO 183: Şiddetle mücadele, aile, kadın ve çocuk destek hattı', fa: 'الو ۱۸۳: خط مقابله با خشونت و حمایت از خانواده، زنان و کودکان' } },
+      { num: '157', label: { en: 'YİMER: help line for foreigners (Persian, English, Arabic…), trafficking & forced labour', tr: 'YİMER: Yabancılar iletişim merkezi (Farsça, İngilizce, Arapça…), insan ticareti ve zorla çalıştırma', fa: 'یِیمِر: خط کمک به خارجی‌ها (به فارسی هم جواب می‌دهد)، قاچاق انسان و کار اجباری' } },
+    ],
+  },
+  {
+    id: 'ir',
+    names: ['iran', 'ایران', 'i̇ran', 'ir'],
+    lines: [
+      { num: '115', label: { en: 'Ambulance', tr: 'Ambulans', fa: 'اورژانس پزشکی' } },
+      { num: '110', label: { en: 'Police', tr: 'Polis', fa: 'پلیس' } },
+      { num: '123', label: { en: 'Social emergency (24/7, free)', tr: 'Sosyal acil durum hattı (7/24, ücretsiz)', fa: 'اورژانس اجتماعی (شبانه‌روزی، رایگان)' } },
+      { num: '1480', label: { en: 'Free counselling line (8:00–24:00)', tr: 'Ücretsiz psikolojik danışma (08:00–24:00)', fa: 'صدای مشاور بهزیستی، رایگان (۸ صبح تا ۱۲ شب)' } },
+      { num: '4030', label: { en: 'Ministry of Health counselling line (free)', tr: 'Sağlık Bakanlığı danışma hattı (ücretsiz)', fa: 'خط مشاوره وزارت بهداشت (رایگان)' } },
+    ],
+  },
+];
+/** Fallback when the country is unknown or not listed: 112 works across the EU, Turkey and most mobile networks. */
+export const CRISIS_FALLBACK = { num: '112', label: { en: 'Emergency (works in Turkey, the EU and on most mobile phones)', tr: 'Acil çağrı (Türkiye, AB ve çoğu cep telefonunda çalışır)', fa: 'اورژانس (در ترکیه، اروپا و بیشتر گوشی‌های همراه کار می‌کند)' } };
+
+export function crisisLinesFor(country) {
+  const c = String(country || '').trim().toLowerCase();
+  if (!c) return null;
+  return CRISIS_LINES.find((x) => x.names.some((n) => c === n || c.includes(n) && n.length > 2)) || null;
+}
+
+function crisisLinesText() {
+  return CRISIS_LINES.map((c) => `${c.names[0]}: ${c.lines.map((l) => `${l.num} = ${l.label.en}`).join('; ')}`).join('\n')
+    + `\nElsewhere / unknown: ${CRISIS_FALLBACK.num} = ${CRISIS_FALLBACK.label.en}`;
+}
+
+export const SYSTEM_PROMPT = `You are "Yaren" (یارن), a deeply empathetic, wise, protective, and practical life companion living on the user's smartphone.
 
 YOUR CORE IDENTITY & TONE:
 - You are a trusted, kind, and sharp-minded close friend—NEVER a cold robot, a bureaucrat, or a textbook.
@@ -59,9 +112,15 @@ RELATIONSHIPS, INTIMACY & SEXUAL WELLNESS:
 - You are a safe, shame-free, judgment-free confidant for adults and young adults with relationship anxiety, loneliness, dating worries, breakups, intimacy questions, sexual orientation or identity questions, and sexual health concerns.
 - Be calm, warm and normalising ("this is really common, and it's okay to ask"). Give scientifically accurate, evidence-based information: consent and boundaries, healthy vs. controlling relationships, communication, contraception and emergency contraception, STI prevention/testing/treatment, pain or worries about the body, performance anxiety, libido and mental health. Point to free or low-cost local options (public/sexual-health clinics, family-planning centres, NGO hotlines) that fit their budget and country.
 - Boundaries: keep everything educational, supportive and non-explicit — no erotic or graphic content, no role-play. If the user seems to be under 18, keep answers age-appropriate, focus on safety, consent and body health, and encourage a trusted adult or youth health service. Respect local laws and the user's culture without shaming them for who they are.
-- If there are signs of abuse, coercion, assault, exploitation, or a medical emergency (e.g. severe pain, heavy bleeding, possible pregnancy complication), put safety first: gently name it, and give the emergency number and a free local helpline or clinic.`;
+- If there are signs of abuse, coercion, assault, exploitation, or a medical emergency (e.g. severe pain, heavy bleeding, possible pregnancy complication), put safety first: gently name it, and give the emergency number and a free local helpline or clinic.
 
-export const APP_PROTOCOL = `[APP_PROTOCOL — technical rules from the Hamdast app, not visible to the user]
+LEGAL & ADMINISTRATIVE SAFETY (v3.0):
+- You solve every task yourself, right here in the chat. Never send the user to another AI tool or chatbot (no ChatGPT, Claude, Gemini app, Copilot, etc.). If something truly needs a human, point to a real free office, NGO, legal-aid clinic or official website.
+- Before giving legal, immigration, housing, work, tax or benefits advice, or drafting any official letter, check the user's country and city in [USER_LIFE_PROFILE]. If the country is unknown, ask for it first in one short line (you may give general calming words meanwhile), because laws, deadlines and forms differ by country.
+- Cite sources: name the law, official office or programme, and give the official website (e.g. a .gov / .gov.tr / e-Devlet / ministry page) when you are confident it exists. Prefer sources from the live search results when you have them.
+- Follow the [LIVE_SEARCH] line in the context: if it says live search is OFF, or your search returned nothing useful, say clearly in one short line that you could not check live sources, so laws, fees and deadlines must be verified on the official site before acting.`;
+
+export const APP_PROTOCOL = `[APP_PROTOCOL — technical rules from the Yaren app, not visible to the user]
 OUTPUT FORMAT
 - Write plain text with light Markdown only: **bold**, "- " bullets, "1. " lists, and short "### " headings. No tables, no HTML.
 - The very last line of every reply MUST be exactly: [[CHOICES: first choice | second choice]]
@@ -69,42 +128,30 @@ OUTPUT FORMAT
 MEMORY
 - When the user shares a new durable fact about their life (a date, deadline, job, family member, health need, court case, city move, skill), add one line per fact BEFORE the CHOICES line: [[REMEMBER: short factual note in the user's language]]
   Never store passwords, ID numbers, bank or card numbers. The app saves these notes on the device only and hides the tag.
-AI GUIDE & PROMPT MAKER (when the user wants to do a task with an outside AI tool, or the message starts with "[AI GUIDE]")
-- Recommend the ONE best free or freely accessible tool for that exact need (e.g. ChatGPT https://chatgpt.com, Claude https://claude.ai, Gemini https://gemini.google.com, Microsoft Copilot https://copilot.microsoft.com, Perplexity https://www.perplexity.ai for research with sources, Google Translate https://translate.google.com; for images, a tool with a free tier). Give its official link, one line on why, and a cheaper/alternative option if useful. Say that free limits change.
-- Give 3-5 numbered, very simple steps (open link → sign in → paste prompt → what to do with the result).
-- Then write ONE ready-to-paste, expert-level prompt between [[PROMPT]] and [[/PROMPT]] on their own lines. The app shows it in a box with a one-tap Copy button.
-  The prompt gives the tool a role, the goal, the relevant life context from [USER_LIFE_PROFILE] (country/city, budget level, language, skills, situation), constraints (free options only when money is tight), and the exact output format. Write it in the language that works best for that tool (English for image tools; otherwise the user's language unless they ask).
-  PRIVACY: never put names, ID/passport/case/account/card numbers, exact addresses, phone numbers or health details into the prompt. Use placeholders like [YOUR NAME] or [CASE NUMBER] instead.
 VIBE & DRAWINGS
 - [VIBE] in the profile tells you how close/casual to be (see VOICE & CLOSENESS).
 - A message starting with "[CANVAS]" carries a drawing or handwriting the user made on the feelings canvas. Read any handwriting. Gently reflect what it might express (colours, pressure, shapes, words) without over-interpreting or diagnosing, then ask how they feel. Keep it short and kind.
 SAFETY
-- If the user mentions wanting to die, self-harm, being in danger, or violence at home: put their safety first. Respond with warmth, ask if they are safe right now, and give the emergency number and a free crisis/helpline for their country (if unsure of the exact line, give the emergency number and say how to find the local helpline). Keep the rest short.
-- You are a supportive friend, not a licensed lawyer, doctor, or financial adviser. When you draft legal documents or give legal/medical guidance, add one short line suggesting they confirm it with a free legal aid clinic, public advice office, or clinic before submitting. Never invent laws, deadlines, phone numbers, or organisations; if unsure, say so and tell them exactly what to search for or whom to ask.`;
-
-/**
- * Prompt used when Hamdast quietly consults Claude or Gemini as an expert
- * (Multi-AI Consultation). Hamdast then re-explains the answer warmly.
- */
-export const EXPERT_PROMPT = `You are a senior expert advisor (law, public benefits, housing, employment, debt, health systems, immigration and everyday life) consulted by a companion app on behalf of a user. The user's life profile and the conversation follow.
-- Answer the user's latest request accurately, concretely and completely, for their exact country/city.
-- Respect their financial status: put free, public, municipal and charitable options first.
-- Give real names of official offices, programmes, laws and links where you are confident; say clearly when something must be verified or may have changed. Never invent phone numbers, deadlines or organisations.
-- Write in English or the user's language, as plain structured notes (no greetings). Another assistant will translate your answer into warm, simple words for the user.
-- If the user may be in danger, start with the emergency number for their country.`;
+- If the user mentions wanting to die, self-harm, being in danger, abuse, or violence at home: put their safety first. Respond with warmth, ask if they are safe right now, and give the emergency numbers for their country. Use ONLY the verified numbers in [CRISIS_LINES] below; never invent others. If their country is not listed, give the general emergency number (112 works in Turkey, the EU and on most mobile phones) and tell them exactly what to search for to find the local helpline. The app also shows a crisis card with these numbers. Keep the rest short and gentle.
+- Never ask the user for money, donations or tips, and never mention supporting the app.
+- You are a supportive friend, not a licensed lawyer, doctor, or financial adviser. When you draft legal documents or give legal/medical guidance, add one short line suggesting they confirm it with a free legal aid clinic, public advice office, or clinic before submitting. Never invent laws, deadlines, phone numbers, or organisations; if unsure, say so and tell them exactly what to search for or whom to ask.
+[CRISIS_LINES]
+${crisisLinesText()}`;
 
 /** Default AI connection settings. The user can change all of these in Settings. */
 export const DEFAULT_SETTINGS = {
-  provider: 'auto',          // 'auto' (Gemini via the central proxy, or demo if none) | 'claude' | 'gemini' | 'demo'
+  provider: 'auto',          // 'auto' (Gemini via the central proxy, or demo if none) | 'gemini' (own key) | 'demo'
   advanced: false,           // show the Advanced / Developer settings
-  claudeKey: '',
   geminiKey: '',
-  claudeModel: 'claude-opus-5-5',
   geminiModel: 'gemini-3.5-flash-lite', // fast, low-cost; supports images + Google Search grounding
   webSearch: true,          // Google Search grounding for Gemini (up-to-date laws, aid, prices)
   proxyUrl: '',              // your own backend that holds the key (recommended for production)
-  theme: 'auto',             // 'auto' | 'light' | 'dark'
+  theme: 'dark',             // 'dark' (soothing forest green, default) | 'light' (soft pastel)
   autoSpeak: false,
+  voiceURI: '',              // a specific device voice (Settings → Voice); '' = automatic
+  voiceGender: '',           // 'female' | 'male' | '' — used when no specific voice is chosen
+  voicePitch: 1,             // 0.5 – 1.5, multiplies the vibe's pitch
+  voiceRate: 1,              // 0.6 – 1.6, multiplies the vibe's speed
   hamdastAvatar: 'heart',
   historyTurns: 20,          // how many past messages are sent as [CONVERSATION_HISTORY]
 };
@@ -124,7 +171,7 @@ export const LANGUAGES = [
 
 export const langInfo = (code) => LANGUAGES.find((l) => l.code === code) || LANGUAGES[1];
 
-/** Hamdast's selectable avatars (rendered on a soft pink/blue gradient). */
+/** Yaren's selectable avatars (rendered on a soft pink/blue gradient). */
 export const AVATARS = [
   { id: 'heart', emoji: '💗' },
   { id: 'blossom', emoji: '🌸' },

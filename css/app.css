@@ -1,6 +1,6 @@
-/* Hamdast v2.0 — "Soulful, Human-First" styles.
-   Pastel pink (#F9A8D4 / #FCE7F3) + serene sky blue (#7DD3FC / #E0F2FE).
-   Light = warm dawn sky. Dark = deep comforting midnight (#0F172A) with soft pink/blue glow.
+/* Yaren v3.0 styles.
+   Dark (default) = soothing forest green: #071A15 background, #0F2922 cards, #34D399 / #6EE7B7 mint, warm gold/pink accents.
+   Light = soft pastel dawn sky: pink (#F9A8D4 / #FCE7F3) + sky blue (#7DD3FC / #E0F2FE).
    Hand-written CSS with design tokens (no build step, works fully offline). */
 
 :root {
@@ -30,28 +30,22 @@
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0F172A; --bar: rgba(15, 23, 42, .78);
-    --sky-bg: radial-gradient(70% 45% at 10% 0%, rgba(249, 168, 212, .20), transparent 70%),
-              radial-gradient(70% 45% at 95% 15%, rgba(125, 211, 252, .18), transparent 70%), #0F172A;
-    --surface: #172036; --surface-2: #1E293B; --text: #F1F5F9; --muted: #A5B4C8; --line: #2B3B57;
-    --accent: #F9A8D4; --accent-ink: #0F172A; --accent-soft: rgba(249, 168, 212, .16);
-    --sage: #7DD3FC; --sage-soft: rgba(125, 211, 252, .14); --user: #1D3A5C; --user-ink: #F1F5F9;
-    --danger: #FDA4AF; --shadow: 0 8px 28px rgba(0, 0, 0, .45);
-    --glow: 0 0 28px rgba(249, 168, 212, .14), 0 0 40px rgba(125, 211, 252, .08); color-scheme: dark;
-  }
-}
 :root[data-theme="dark"] {
-  --bg: #0F172A; --bar: rgba(15, 23, 42, .78);
-  --sky-bg: radial-gradient(70% 45% at 10% 0%, rgba(249, 168, 212, .20), transparent 70%),
-            radial-gradient(70% 45% at 95% 15%, rgba(125, 211, 252, .18), transparent 70%), #0F172A;
-  --surface: #172036; --surface-2: #1E293B; --text: #F1F5F9; --muted: #A5B4C8; --line: #2B3B57;
-  --accent: #F9A8D4; --accent-ink: #0F172A; --accent-soft: rgba(249, 168, 212, .16);
-  --sage: #7DD3FC; --sage-soft: rgba(125, 211, 252, .14); --user: #1D3A5C; --user-ink: #F1F5F9;
-  --danger: #FDA4AF; --shadow: 0 8px 28px rgba(0, 0, 0, .45);
-  --glow: 0 0 28px rgba(249, 168, 212, .14), 0 0 40px rgba(125, 211, 252, .08); color-scheme: dark;
+  /* Soothing dark forest green (default): deep emerald night, mint glow, warm gold/pink accents. */
+  --grad: linear-gradient(135deg, #6EE7B7 0%, #34D399 50%, #F5C98B 100%);
+  --bg: #071A15; --bar: rgba(7, 26, 21, .82);
+  --sky-bg: radial-gradient(70% 45% at 10% 0%, rgba(52, 211, 153, .16), transparent 70%),
+            radial-gradient(60% 40% at 95% 12%, rgba(245, 201, 139, .10), transparent 70%),
+            radial-gradient(60% 40% at 50% 100%, rgba(244, 164, 196, .07), transparent 70%), #071A15;
+  --surface: #0F2922; --surface-2: #14352C; --text: #ECFDF5; --muted: #A7C4B8; --line: #1F4A3E;
+  --accent: #6EE7B7; --accent-ink: #052E22; --accent-soft: rgba(52, 211, 153, .16);
+  --sage: #6EE7B7; --sage-soft: rgba(110, 231, 183, .12); --user: #1B4D3E; --user-ink: #ECFDF5;
+  --gold: #F5C98B; --pink-warm: #F4A4C4;
+  --danger: #FDA4AF; --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+  --glow: 0 0 28px rgba(52, 211, 153, .14), 0 0 40px rgba(245, 201, 139, .06); color-scheme: dark;
 }
+:root[data-theme="dark"] .heart-logo { background: linear-gradient(135deg, #34D399, #F4A4C4); }
+:root[data-theme="dark"] .msg.user .avatar { background: linear-gradient(135deg, #34D399, #F5C98B); }
 
 * { box-sizing: border-box; }
 html, body { height: 100%; }
@@ -412,3 +406,71 @@ details.advanced[open] > summary { margin-bottom: .6rem; }
 .brand { min-width: 0; }
 .brand-name, .brand-tag { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 400px) { .brand-tag { display: none; } }
+
+/* ---------- v3.0: header language switcher, theme toggle, safety & support ---------- */
+.lang-switch { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); padding: 2px; direction: ltr; }
+.lang-switch button { border: 0; background: none; min-width: 34px; height: 34px; padding: 0 .45rem; border-radius: 999px; font-size: .78rem; font-weight: 700; letter-spacing: .02em; color: var(--muted); }
+.lang-switch button.on { background: var(--grad); color: #10231C; }
+.top-actions { align-items: center; }
+.ob-lang { align-self: center; }
+.intro-top { display: flex; justify-content: center; }
+.intro-small { font-size: .85rem; opacity: .9; }
+.search-off { font-size: .82rem; color: var(--muted); border-top: 1px dashed var(--line); margin-top: .5rem; padding-top: .4rem; }
+.crisis-card { border: 2px solid var(--danger); border-radius: 18px; padding: .7rem .85rem; background: color-mix(in srgb, var(--danger) 10%, var(--surface)); }
+.crisis-card p { margin: .2rem 0 .4rem; }
+.crisis-card ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.crisis-card li { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.crisis-card .call { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .9rem; border-radius: 999px; background: var(--danger); color: #1E1B2E; font-weight: 700; text-decoration: none; }
+.support-box { margin-top: 1.4rem; padding-top: .8rem; border-top: 1px solid var(--line); text-align: center; }
+.support-link { color: var(--muted); font-size: .9rem; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 430px) {
+  .brand-tag { display: none; }
+  .brand-name { font-size: 1rem; }
+  .topbar { padding-inline: .45rem; gap: .3rem; }
+  .top-actions { gap: .25rem; }
+  .top-actions .icon-btn { min-width: 40px; height: 40px; font-size: 1.1rem; }
+  .avatar-btn { min-width: 40px; height: 40px; }
+  .lang-switch button { min-width: 30px; height: 32px; padding: 0 .3rem; font-size: .72rem; }
+  .heart-logo { display: none; }
+}
+@media (max-width: 360px) { .brand-name { display: none; } }
+.brand { min-width: 0; }
+.brand-sub { display: block; font-size: .72em; font-weight: 500; color: var(--muted); line-height: 1.2; }
+.crisis-card li { display: grid; grid-template-columns: auto 1fr; align-items: center; }
+
+/* ---------- v3.1: living "breathing aurora" behind the dark forest theme ----------
+   Two soft layers drift and breathe very slowly (transform + opacity only, so phones
+   run it on the GPU without draining the battery). Off for people who ask for less motion. */
+body::before, body::after {
+  content: ''; position: fixed; inset: -25%; z-index: -1; pointer-events: none;
+  will-change: transform, opacity; opacity: 0; transition: opacity .6s ease;
+}
+:root[data-theme="dark"] body::before {
+  opacity: .9;
+  background:
+    radial-gradient(38% 30% at 22% 28%, rgba(52, 211, 153, .20), transparent 70%),
+    radial-gradient(34% 26% at 78% 18%, rgba(110, 231, 183, .12), transparent 70%),
+    radial-gradient(40% 30% at 60% 82%, rgba(16, 185, 129, .14), transparent 72%);
+  animation: aurora-drift 26s ease-in-out infinite alternate, aurora-breathe 9s ease-in-out infinite;
+}
+:root[data-theme="dark"] body::after {
+  opacity: .7;
+  background:
+    radial-gradient(30% 24% at 80% 70%, rgba(245, 201, 139, .09), transparent 70%),
+    radial-gradient(28% 22% at 15% 80%, rgba(244, 164, 196, .08), transparent 70%);
+  animation: aurora-drift-2 34s ease-in-out infinite alternate, aurora-breathe 12s ease-in-out -4s infinite;
+}
+@keyframes aurora-drift {
+  0%   { transform: translate3d(-3%, -2%, 0) rotate(0deg) scale(1); }
+  50%  { transform: translate3d(3%, 2%, 0) rotate(6deg) scale(1.08); }
+  100% { transform: translate3d(-1%, 4%, 0) rotate(-4deg) scale(1.03); }
+}
+@keyframes aurora-drift-2 {
+  0%   { transform: translate3d(2%, 3%, 0) scale(1.05); }
+  100% { transform: translate3d(-4%, -3%, 0) scale(.97); }
+}
+@keyframes aurora-breathe { 0%, 100% { opacity: .55; } 50% { opacity: .95; } }
+:root[data-theme="dark"] body { background: #071A15; }
+@media (prefers-reduced-motion: reduce) {
+  body::before, body::after { animation: none !important; }
+}
