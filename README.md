@@ -1,0 +1,77 @@
+# Hamdast (همدست) — v2.0 "Soulful, Human-First Edition"
+
+Hamdast is a warm, private life companion. It's an installable PWA built from plain HTML, CSS and ES-module JavaScript, with no build step. The interface comes in Persian (فارسی, right-to-left), English and Turkish (Türkçe).
+
+## What's new in v2.0
+- **Soulful look.** A pastel pink (#F9A8D4 / #FCE7F3) and sky blue (#7DD3FC / #E0F2FE) palette, with a "dawn sky" light theme and a deep-midnight dark theme (#0F172A) that has a soft pink/blue glow. A living, pulsing heart sits in the header.
+- **Avatars.** The user can upload a profile photo. It's stored encrypted on the device and is never sent to the AI. They also pick a face for Hamdast from 8 options. Both avatars appear beside the chat messages.
+- **Welcome story.** Three cards explain what Hamdast does, that memories stay on the phone, and that it adapts to real life. Then comes a 5-step onboarding: language → city → money → **vibe & closeness** (casual best friend / gentle advisor / short & practical) → what's on your mind.
+- **Texting-style tone.** Replies are 3–5 short lines by default. Hamdast mirrors the user's mood in their own language ("واااای چه عالی!", "Kanka süpersin!") and switches to a soothing voice when they're stressed or sad. The read-aloud voice follows the chosen vibe. A big 🎙️ button and a 🔈/🔊 auto-read toggle in the header keep voice easy to reach.
+- **Feelings canvas 🎨** (بوم احساسات). Draw or handwrite with a finger, mouse or stylus (pen pressure is supported). It has pastel brushes, an eraser, brush size, undo and clear. The user can save the image or send it to Hamdast, which reads the drawing and any handwriting and responds gently.
+- **Encrypted backup** (🫶 menu → Backup):
+  - The file is encrypted with a password the user chooses (AES-GCM, PBKDF2 with 600,000 rounds). API keys are never included.
+  - **Send backup to my email.** On phones, this opens the share sheet with the file attached, so the user just picks their mail app. On computers, it downloads the file and opens a pre-filled `mailto:` email with a readable summary of the notes.
+  - **Restore from a backup file** brings everything back on a new phone. A wrong password is refused.
+- **Relationship & sexual wellness support** in the system prompt. Hamdast is a shame-free, accurate confidant that stays non-explicit. Answers are age-appropriate if the user seems under 18. It puts safety first when there are signs of abuse or a medical emergency.
+- **Zero-friction mode.** Users chat through a central proxy, so they need no API key. The provider and key settings are hidden under **Settings → Advanced / Developer**.
+
+Still included from v1.x: the document reader 📷, the money & life navigator 🧭, talk it through 💬, the AI Guide & Prompt Maker 🤖, multi-AI consultation ("ask Claude/Gemini…"), live Google Search with Gemini, the optional PIN lock, and the encrypted on-device memory.
+
+## ⚠️ One step before launch: deploy the central proxy
+
+Until `PROXY_API_URL` is set, the app runs in offline **demo mode**.
+
+**Option A: Cloudflare Workers (free tier, recommended)**
+```bash
+npm i -g wrangler && wrangler login
+cd hamdast/server
+wrangler deploy worker.js --name hamdast-proxy --compatibility-date 2026-12-01
+wrangler secret put ANTHROPIC_API_KEY        # required (Claude)
+wrangler secret put GEMINI_API_KEY           # optional (Gemini consultation + live Google Search)
+```
+**Option B: any Node 18+ host** (Render, Railway, Fly.io, a VPS)
+```bash
+ANTHROPIC_API_KEY=sk-ant-... GEMINI_API_KEY=AIza... ALLOWED_ORIGIN=https://your-app.example node server/proxy.mjs
+```
+Then open `js/config.js` and set:
+```js
+export const PROXY_API_URL = 'https://hamdast-proxy.<you>.workers.dev';
+```
+
+**Cost and safety.** Every user now spends *your* API credits.
+- The proxy allows 40 messages per 10 minutes per IP, caps reply length and only allows known models.
+- Set `ALLOWED_ORIGIN` to your app's address.
+- Set a monthly spend limit in the Anthropic and Google consoles.
+- For a big launch, add Cloudflare Rate Limiting or Turnstile.
+
+Proxy contract: `POST {base}/claude` takes an Anthropic Messages body and returns SSE. `POST {base}/gemini?model=ID` takes a Gemini generateContent body and returns SSE.
+
+## Test on your phone (about 2 minutes)
+The camera, microphone, offline mode and install all need **HTTPS**.
+1. Unzip `hamdast-v2.0.zip`.
+2. Drag the `hamdast` folder onto **https://app.netlify.com/drop** (or Cloudflare Pages / Vercel).
+3. Open the `https://…` link on your phone.
+4. Install it. On Android Chrome, open the menu and choose **Install app**. On iPhone Safari, tap Share ⬆️, then **Add to Home Screen**.
+
+On a computer, run `npx http-server -p 8080 -c-1` inside `hamdast` and open http://localhost:8080.
+
+## Files
+| File | Role |
+|---|---|
+| `js/config.js` | `PROXY_API_URL`, the system prompt (the original, word for word, plus the v2 tone and wellness sections), `APP_PROTOCOL`, `EXPERT_PROMPT`, avatars, vibes |
+| `js/ai.js` | Main brain (`auto` = central proxy), Claude and Gemini (own key or the proxy), demo, multi-AI `consult()`, Google Search grounding, reply parsing |
+| `js/memory.js` | Life Profile (including vibe, photo, email), history, context injection, encrypted backup export and import |
+| `js/vault.js` | AES-GCM encrypted IndexedDB storage, plus the optional PIN layer |
+| `js/onboarding.js` | The 3-card welcome story and the 5-step onboarding |
+| `js/canvas.js` | The feelings canvas |
+| `js/lock.js` | The 4-digit PIN lock screen |
+| `js/speech.js` | Voice input, and read-aloud styled by vibe |
+| `js/i18n.js` | All interface text in Persian, English and Turkish |
+| `js/app.js` | Chat UI, avatars, the 4 lifelines, AI guide, drawers, backup |
+| `service-worker.js`, `manifest.json`, `icons/` | Installable offline PWA |
+| `server/worker.js`, `server/proxy.mjs` | Central proxy (Cloudflare Worker or Node) |
+
+## Known limits
+- **PIN.** A 4-digit PIN deters someone who picks up the phone. It is not strong against a determined attacker who has copied the device's data.
+- **Persian voices.** Read-aloud in Persian depends on the voices the device has. iOS often has no Persian text-to-speech voice.
+- **Backup email on desktop.** `mailto:` can't attach files, so on computers the backup file downloads and the user attaches it by hand. Phones attach it automatically through the share sheet.
