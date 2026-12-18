@@ -9,8 +9,8 @@
   "orientation": "portrait",
   "dir": "rtl",
   "lang": "fa",
-  "background_color": "#071A15",
-  "theme_color": "#071A15",
+  "background_color": "#030D0A",
+  "theme_color": "#030D0A",
   "categories": ["lifestyle", "productivity", "health"],
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

@@ -1,4 +1,15 @@
-# Yaren (یارن) — v3.1
+# Yaren (یارن) — v4.0 "Spatial"
+
+## What's new in v4.0
+- **Spatial interface.** No chat boxes or button rows. The app is a deep cosmic-emerald void (`#030D0A` → `#081F18`) with starlight. Yaren's words float as luminous text under a **Living Core** (`js/orb.js`, an HTML5 canvas). The core breathes when idle, ripples with your voice, sends golden-emerald waves while thinking, pulses with Yaren's voice, and changes colour with your mood (deep teal for anxiety, emerald-gold for a breakthrough). The AI reports the mood with a hidden `[[MOOD: …]]` tag, and the app also guesses it on the device.
+- **Radial glass dock.** All tools sit behind the ✦ button: document/photo reader, feelings canvas, life navigator, talk it through, memory and settings. The read-aloud and theme toggles and the quiet support link sit there too. The **FA | TR | EN** pill is always pinned top-right.
+- **Awakening intro.** On first launch the core wakes with "I am Yaren. I belong only to your device. Speak to me — no masks, no judgment." The honest privacy card comes next.
+- **2035 persona.** The prompt was rewritten: 3–4 sharp, human lines by default, no clichés ("I understand how you feel", "here are 5 tips" are forbidden), future-back perspective with no fake predictions. It keeps all the survival, legal-safety, crisis-number and intimacy rules.
+- **Natural neural voice.** `/api/tts` uses Azure AI Speech: `fa-IR-DilaraNeural`/`FaridNeural`, `tr-TR-EmelNeural`/`AhmetNeural`, `en-US-JennyNeural`/`GuyNeural`. Choose the voice in Settings. Until you add the key, the app uses the phone's own voice, and only one that really speaks the language. That fixes the wrong-accent bug.
+  - Vercel env vars: `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` (e.g. `westeurope`). Create a "Speech" resource in the Azure portal; the free F0 tier includes a monthly allowance of neural characters.
+- **Voice mode 🎧 (hands-free).** Yaren listens, sends after 1.5 s of silence, speaks the reply, and listens again. Tapping the core stops or starts. Inside the Android APK the native recogniser (`@capacitor-community/speech-recognition`) is used, so the mic works there too.
+
+# v3.1
 
 ## What's new in v3.1
 - **Pure "Yaren" name.** The Persian header reads "یارن" over "Yaren"; the old name is gone from the interface.

@@ -201,7 +201,7 @@ export async function ask({ image, onText, signal }) {
 
 /**
  * Split protocol tags out of a reply.
- * Returns visible text, choice buttons and memory notes.
+ * Returns visible text, choice buttons, memory notes and the mood tag (for the orb).
  */
 export function parseReply(raw) {
   const choices = [];
@@ -211,11 +211,13 @@ export function parseReply(raw) {
     choices.push(...list.split('|').map((s) => s.trim()).filter(Boolean));
     return '';
   });
+  let mood = '';
+  text = text.replace(/\[\[MOOD:\s*([a-z]+)\s*\]\]/gi, (_, m) => { mood = m.toLowerCase(); return ''; });
   text = text.replace(/\[\[REMEMBER:([^\]]*)\]\]/gi, (_, note) => {
     remember.push(note.trim());
     return '';
   });
   // Hide a half-streamed tag at the very end while text is still arriving.
   text = text.replace(/\[\[[^\]]*$/, '').trim();
-  return { text, choices: choices.slice(0, 2), remember };
+  return { text, choices: choices.slice(0, 2), remember, mood };
 }

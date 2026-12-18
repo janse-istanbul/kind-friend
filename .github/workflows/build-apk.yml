@@ -1,6 +1,8 @@
 # Builds an installable Android APK of Yaren with Capacitor.
 # The app shell opens the live site (https://kind-friend-six.vercel.app, see capacitor.config.json),
-# so the APK always shows the latest version and talks to the same /api/gemini.
+# so the APK always shows the latest version and talks to the same /api/gemini and /api/tts.
+# Voice input inside the APK uses the native recogniser (@capacitor-community/speech-recognition),
+# because Android's in-app browser has no Web Speech API.
 #
 # Where to download it:
 #   - every run: Actions → "Build Android APK" → the run → Artifacts → yaren-android-apk
@@ -44,7 +46,7 @@ jobs:
           cp -r index.html manifest.json service-worker.js css js icons www/
 
       - name: Install Capacitor
-        run: npm install --no-save --no-audit --no-fund @capacitor/core@9 @capacitor/cli@9 @capacitor/android@9 @capacitor/assets@4
+        run: npm install --no-save --no-audit --no-fund @capacitor/core@9 @capacitor/cli@9 @capacitor/android@9 @capacitor/assets@4 @capacitor-community/speech-recognition@9
 
       - name: Add the Android project
         run: npx cap add android
@@ -58,15 +60,18 @@ jobs:
           cp icons/splash/splash-1290x2796.png assets/splash.png
           cp icons/splash/splash-1290x2796.png assets/splash-dark.png
           npx capacitor-assets generate --android \
-            --iconBackgroundColor '#071A15' --iconBackgroundColorDark '#071A15' \
-            --splashBackgroundColor '#071A15' --splashBackgroundColorDark '#071A15'
+            --iconBackgroundColor '#030D0A' --iconBackgroundColorDark '#030D0A' \
+            --splashBackgroundColor '#030D0A' --splashBackgroundColorDark '#030D0A'
 
-      - name: Allow microphone and camera
+      - name: Allow microphone, camera and the phone's speech recogniser
         run: |
           M=android/app/src/main/AndroidManifest.xml
           for P in RECORD_AUDIO MODIFY_AUDIO_SETTINGS CAMERA; do
             grep -q "android.permission.$P" "$M" || sed -i "s#</manifest>#    <uses-permission android:name=\"android.permission.$P\" />\n</manifest>#" "$M"
           done
+          # Android 11+ must declare that the app looks up the system speech-recognition service.
+          grep -q "android.speech.RecognitionService" "$M" || sed -i "s#</manifest>#    <queries><intent><action android:name=\"android.speech.RecognitionService\" /></intent></queries>\n</manifest>#" "$M"
+          grep -n "permission\|queries" "$M"
 
       - uses: gradle/actions/setup-gradle@v4   # caches Gradle downloads between runs
 

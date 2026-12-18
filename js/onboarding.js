@@ -1,13 +1,13 @@
 /**
  * First launch: a 3-card welcome story, then a warm 5-step onboarding.
- *  Story: "I belong only to you" · honest privacy · it adapts to you
+ *  Story: the orb awakens ("I am Yaren…") · honest privacy
  *  1. Language & welcome   2. Country / city   3. Financial breathing room
- *  4. Vibe & closeness (+ Yaren's face)   5. What weighs on you now
+ *  4. Vibe & closeness   5. What weighs on you now
  * A FA | TR | EN switcher sits at the top of every card.
  * Each answer is saved to the encrypted memory engine as soon as it is given.
  */
-import { LANGUAGES, langInfo, AVATARS, avatarEmoji, VIBES } from './config.js';
-import { state, updateProfile, saveSettings } from './memory.js';
+import { LANGUAGES, langInfo, VIBES } from './config.js';
+import { state, updateProfile } from './memory.js';
 import { t, setUiLang } from './i18n.js';
 import { canListen, listen, stopListening } from './speech.js';
 import { applyDirection, esc } from './ui-helpers.js';
@@ -40,7 +40,6 @@ function shell(step, inner) {
     <div class="ob-card" role="dialog" aria-modal="true" aria-labelledby="ob-title">
       ${langSwitchHtml()}
       <div class="ob-dots" aria-label="${step}/${STEPS}">${dots}</div>
-      <div class="avatar big" style="margin:0 auto" aria-hidden="true">${avatarEmoji(state.settings.hamdastAvatar)}</div>
       ${inner}
     </div>`;
 }
@@ -50,9 +49,9 @@ function showIntro() {
   return new Promise((resolve) => {
     const el = document.getElementById('intro');
     const cards = [
-      ['💚', 'intro1Title', 'intro1Body'],
+      // The orb above is the art: Yaren "awakens" and introduces itself, then says honestly where data goes.
+      ['', 'awakenLine1', 'awakenLine2', 'awakenLine3'],
       ['🔐', 'intro2Title', 'intro2Body', 'intro2Small'],
-      ['🌱', 'intro3Title', 'intro3Body'],
     ];
     let index = 0;
     const render = () => {
@@ -61,8 +60,8 @@ function showIntro() {
         <div class="intro-track" dir="ltr">
           ${cards.map(([icon, title, body, small], i) => `
             <section class="intro-card" dir="${document.documentElement.dir}" aria-hidden="${i !== index}">
-              <div class="intro-art" aria-hidden="true">${icon}</div>
-              <h2>${t(title)}</h2><p>${t(body)}</p>
+              ${icon ? `<div class="intro-art" aria-hidden="true">${icon}</div>` : ''}
+              <h2 class="${icon ? '' : 'awaken'}">${t(title)}</h2><p class="${icon ? '' : 'awaken'}">${t(body)}</p>
               ${small ? `<p class="intro-small">${t(small)}</p>` : ''}
             </section>`).join('')}
         </div>
@@ -111,6 +110,7 @@ export async function startOnboarding(onDone) {
   }
   setUiLang(p.language);
   applyDirection(p.language);
+  document.body.classList.add('onboarding-open'); // the intro/onboarding cards carry their own FA | TR | EN pill
   await showIntro();
   el.hidden = false;
 
@@ -189,20 +189,12 @@ export async function startOnboarding(onDone) {
         <h1 id="ob-title" class="ob-title">${t('vibeTitle')}</h1>
         <p class="ob-body">${t('vibeBody')}</p>
         <div class="vibe-list">${VIBES.map((v) => vibeOpt(v, icons[v])).join('')}</div>
-        <p class="ob-body" style="margin-top:.4rem">${t('avatarPick')}</p>
-        <div class="avatar-grid">${AVATARS.map((a) => `<button class="avatar-opt ${state.settings.hamdastAvatar === a.id ? 'selected' : ''}" data-avatar="${a.id}" aria-label="${a.id}">${a.emoji}</button>`).join('')}</div>
         <div class="ob-actions">
           <button class="btn ghost" data-back>${t('back')}</button>
           <button class="btn primary" data-next>${t('next')}</button></div>`);
       el.querySelectorAll('[data-vibe]').forEach((b) => b.addEventListener('click', () => {
         updateProfile({ vibe: b.dataset.vibe });
         el.querySelectorAll('[data-vibe]').forEach((x) => x.classList.toggle('selected', x === b));
-      }));
-      el.querySelectorAll('[data-avatar]').forEach((b) => b.addEventListener('click', () => {
-        state.settings.hamdastAvatar = b.dataset.avatar;
-        saveSettings();
-        el.querySelector('.avatar.big').textContent = avatarEmoji(b.dataset.avatar);
-        el.querySelectorAll('[data-avatar]').forEach((x) => x.classList.toggle('selected', x === b));
       }));
     }
 
@@ -270,6 +262,7 @@ export async function startOnboarding(onDone) {
     });
     el.hidden = true;
     el.innerHTML = '';
+    document.body.classList.remove('onboarding-open');
     onDone(focus);
   }
 
