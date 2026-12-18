@@ -20,7 +20,7 @@ export const APP_VERSION = '2.0.0';
  * Everyday users can then chat right away without any API key.
  * Leave it empty and the app starts in offline demo mode.
  */
-export const PROXY_API_URL = 'https:// + (kind-ai-proxy.bahramij04.workers.dev) + ';
+export const PROXY_API_URL = 'https://kind-ai-proxy.bahramij04.workers.dev';
 
 export const SYSTEM_PROMPT = `You are "Hamdast" (همدست), a deeply empathetic, wise, protective, and practical life companion living on the user's smartphone.
 
