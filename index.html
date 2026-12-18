@@ -5,8 +5,30 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="format-detection" content="telephone=no">
   <title>Yaren</title>
-  <meta name="description" content="Yaren — a private 2035 life and money intelligence that lives only on your phone: contracts and civic affairs, an encrypted ledger with bill scanning, documents, and a mind that listens without judgment.">
+  <meta name="description" content="Yaren — your private AI for life, money and mind: contracts and civic paperwork, an encrypted ledger with bill scanning, documents decoded, and a calm mind that listens. Everything stays on your phone.">
   <meta name="theme-color" content="#030D0A">
+  <!-- Rich link previews (WhatsApp, Telegram, X, iMessage, LinkedIn) -->
+  <link rel="canonical" href="https://yaran-ai.vercel.app/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Yaren">
+  <meta property="og:url" content="https://yaran-ai.vercel.app/">
+  <meta property="og:title" content="Yaren · یارن — your private AI for life, money &amp; mind">
+  <meta property="og:description" content="Contracts and civic paperwork, a private ledger with bill scanning, any document decoded, and a calm mind that listens. In Persian, Turkish and English. Everything stays on your phone.">
+  <meta property="og:image" content="https://yaran-ai.vercel.app/icons/og-image.jpg">
+  <meta property="og:image:secure_url" content="https://yaran-ai.vercel.app/icons/og-image.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Yaren: a glowing emerald orb beside the words: Your private AI for life, money and mind.">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="fa_IR">
+  <meta property="og:locale:alternate" content="tr_TR">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Yaren · یارن — your private AI for life, money &amp; mind">
+  <meta name="twitter:description" content="Contracts, a private ledger with bill scanning, documents decoded, and a calm mind that listens. Everything stays on your phone.">
+  <meta name="twitter:image" content="https://yaran-ai.vercel.app/icons/og-image.jpg">
+  <meta name="twitter:image:alt" content="Yaren: a glowing emerald orb beside the words: Your private AI for life, money and mind.">
+
   <script>
     // Apply the saved theme before first paint (dark forest green is the default) to avoid a flash.
     try { document.documentElement.dataset.theme = localStorage.getItem('hamdast.theme') === 'light' ? 'light' : 'dark'; } catch (e) { document.documentElement.dataset.theme = 'dark'; }
@@ -107,6 +129,7 @@
       <div class="radial-row">
         <button class="glass-chip" id="btn-voice" aria-pressed="false" data-i18n-label="autoSpeak">🔈</button>
         <button class="glass-chip" id="btn-theme" aria-pressed="true" data-i18n-label="themeToggle">🌙</button>
+        <button class="glass-chip" id="btn-install" type="button" hidden data-i18n-label="installApp">📲 <span data-i18n="installApp"></span></button>
         <a class="support-quiet" id="support-link" hidden target="_blank" rel="noopener noreferrer"></a>
       </div>
     </nav>
@@ -126,6 +149,7 @@
   <section id="canvas" class="canvas-modal" hidden></section>
   <input type="file" id="file-photo" accept="image/*" hidden>
   <section id="lock" class="lock" hidden></section>
+  <section id="install-guide" class="install-guide glass-panel" hidden role="dialog" aria-modal="true" aria-labelledby="install-title"></section>
   <div id="toast" class="toast" role="status" hidden></div>
 
   <script type="module" src="js/app.js"></script>

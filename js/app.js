@@ -31,6 +31,8 @@ let voiceMode = false;     // hands-free: listen → reply → speak → listen 
 let voiceMisses = 0;       // empty listens in a row (voice mode stops after two)
 let scanMode = false;      // the next picked photo is a bill/receipt for the ledger
 const AUTO_LOCK_MS = 60 * 1000; // lock again after 1 minute in the background
+// Catch Chrome's install offer as early as possible (it can fire before the app has finished starting).
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; refreshInstallButton(); });
 
 /* =========================================================
    Boot
@@ -585,7 +587,8 @@ async function onMic() {
   try {
     heard = await voice.listen(state.profile.language, (s) => { input.value = before + s; autoGrow(); }, { onLevel: (l) => orb?.setLevel(l) });
   } catch (err) {
-    toast(`🎙️ ${err.message}`);
+    const key = { denied: 'micDenied', nomic: 'micNoDevice', network: 'micNetwork', lang: 'micLang', unsupported: 'micUnsupported' }[err.code] || 'micFailed';
+    toast(`🎙️ ${t(key)}`, 6000);
     setVoiceMode(false);
   } finally {
     btn.classList.remove('live');
@@ -967,8 +970,7 @@ function renderSettingsDrawer(el) {
   const themeNow = s.theme === 'light' ? 'light' : 'dark';
   const live = mainBrain() !== 'demo';
   const theme = (v, k) => `<option value="${v}" ${themeNow === v ? 'selected' : ''}>${esc(t(k))}</option>`;
-  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const standalone = isInstalled();
   el.innerHTML = `
     <div class="drawer-head"><h2>${esc(t('settings'))}</h2><button class="icon-btn" data-close aria-label="${esc(t('close'))}">✕</button></div>
     <div class="server-status ${live ? '' : 'off'}">${live ? '💗 ' + esc(t('serverOk')) : '🌙 ' + esc(t('serverNone'))}</div>
@@ -990,7 +992,7 @@ function renderSettingsDrawer(el) {
       <p class="muted small">${esc(t('pinNote'))}</p>
     </section>
     <div class="stack" style="margin-top:1rem">
-      ${standalone ? '' : deferredInstall ? `<button class="btn" data-install>📲 ${esc(t('install'))}</button>` : isIos ? `<p class="muted small">📲 ${esc(t('installIos'))}</p>` : ''}
+      ${standalone ? '' : `<button class="btn" type="button" data-install>📲 ${esc(t('installApp'))}</button>`}
       <p class="muted small">🔐 ${esc(t('privacyLine'))}</p>
       <p class="muted small">${APP_NAME} v${APP_VERSION}</p>
     </div>`;
@@ -1035,12 +1037,58 @@ function renderSettingsDrawer(el) {
     }
     renderSettingsDrawer(el);
   }));
-  el.querySelector('[data-install]')?.addEventListener('click', async () => {
-    deferredInstall.prompt();
-    await deferredInstall.userChoice;
-    deferredInstall = null;
-    renderSettingsDrawer(el);
-  });
+  el.querySelector('[data-install]')?.addEventListener('click', installApp);
+}
+
+/* =========================================================
+   Install on phone: Android/desktop native prompt, iPhone 2-step guide
+   ========================================================= */
+const IS_IOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IS_ANDROID = /android/i.test(navigator.userAgent);
+const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || !!window.Capacitor?.isNativePlatform?.();
+const APK_URL = 'https://github.com/janse-istanbul/kind-friend/releases/download/android-latest/yaren.apk';
+
+function refreshInstallButton() {
+  const b = $('#btn-install');
+  if (b) b.hidden = isInstalled();
+}
+
+async function installApp() {
+  closeRadial();
+  if (deferredInstall) {
+    const prompt = deferredInstall;
+    deferredInstall = null; // the native prompt can only be shown once
+    prompt.prompt();
+    const choice = await prompt.userChoice.catch(() => null);
+    if (choice?.outcome === 'accepted') toast(t('installDone'));
+    refreshInstallButton();
+    return;
+  }
+  showInstallGuide();
+}
+
+function showInstallGuide() {
+  const g = $('#install-guide');
+  const steps = IS_IOS
+    ? [['⬆️', 'installIos1'], ['➕', 'installIos2']]
+    : [['⋮', 'installMenu1'], ['📲', 'installMenu2']];
+  g.innerHTML = `
+    <div class="drawer-head"><h2 id="install-title">📲 ${esc(t('installApp'))}</h2><button class="icon-btn" type="button" data-close aria-label="${esc(t('close'))}">✕</button></div>
+    <p class="muted small">${esc(t(IS_IOS ? 'installIosIntro' : 'installMenuIntro'))}</p>
+    <ol class="install-steps">${steps.map(([icon, key], i) => `<li><span class="step-icon" aria-hidden="true">${icon}</span><span><b>${i + 1}.</b> ${esc(t(key))}</span></li>`).join('')}</ol>
+    ${IS_ANDROID ? `<a class="btn ghost" href="${APK_URL}" rel="noopener">⬇️ ${esc(t('installApk'))}</a>` : ''}
+    <button class="btn primary" type="button" data-close>${esc(t('gotIt'))}</button>`;
+  $('#scrim').hidden = false;
+  g.hidden = false;
+  g.querySelectorAll('[data-close]').forEach((b) => (b.onclick = closeInstallGuide));
+  g.querySelector('[data-close]').focus();
+}
+
+function closeInstallGuide() {
+  const g = $('#install-guide');
+  if (g.hidden) return;
+  g.hidden = true;
+  if (document.querySelectorAll('.drawer.open').length === 0) $('#scrim').hidden = true;
 }
 
 /* =========================================================
@@ -1104,8 +1152,11 @@ function wireEvents() {
   $('#btn-unattach').addEventListener('click', clearAttachment);
   $('#btn-profile').addEventListener('click', () => openDrawer('profile'));
   $('#btn-settings').addEventListener('click', () => openDrawer('settings'));
-  $('#scrim').addEventListener('click', closeDrawers);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeDrawers(); closeSheets(); closeRadial(); } });
+  $('#scrim').addEventListener('click', () => { closeInstallGuide(); closeDrawers(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeInstallGuide(); closeDrawers(); closeSheets(); closeRadial(); } });
+  $('#btn-install').addEventListener('click', installApp);
+  refreshInstallButton();
+  addEventListener('appinstalled', () => { deferredInstall = null; refreshInstallButton(); toast(t('installDone')); });
 
   const syncOnline = () => ($('#offline-bar').hidden = navigator.onLine);
   addEventListener('online', syncOnline);
@@ -1120,7 +1171,6 @@ function wireEvents() {
     if (pinEnabled && hiddenAt && Date.now() - hiddenAt > AUTO_LOCK_MS && !inFlight) location.reload();
   });
 
-  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; });
   // Device voices load late on some phones: refresh the voice list if Settings is open and still empty.
   voice.onVoicesChanged(() => {
     const d = $('#drawer-settings');

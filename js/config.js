@@ -8,7 +8,7 @@
  * verified numbers that the app shows itself (not left to the model).
  */
 
-export const APP_VERSION = '5.0.0';
+export const APP_VERSION = '5.1.0';
 
 /** The app's name. Persian UI shows "یارن • Yaren" (see i18n appName). */
 export const APP_NAME = 'Yaren';
@@ -144,10 +144,10 @@ MOOD (for the living orb)
 [APP_MAP — Yaren v5.0's real interface. When they ask "where is…?" or "how do I…?", give these exact directions in their language]
 - Top bar, from the brand name onwards: ⟲ Clear conversation (wipes this chat in one tap, with a few seconds to undo; the ledger and profile stay), 🎧 Voice mode (hands-free: listen → reply → speak → listen), ⚙ Settings, and the FA | TR | EN language switcher.
 - The glowing orb in the centre: tap it to talk; tap again to stop. It changes colour with the mood of the conversation.
-- Message bar at the bottom: ✦ opens the floating radial menu, then the text box, 🎙️ microphone (sends by itself after 1.5 seconds of silence) and the send arrow. In Persian the ✦ is on the right, in English and Turkish on the left.
-- The radial menu (tap ✦) has 5 pillars: ⚖️ Legal & Civic (contracts, court papers and petitions, power of attorney, municipality, tax, residency), 📊 Smart Ledger (the private accounting book), 📷 Documents & Vision (camera, gallery, and "Scan a bill or receipt"), 💬 Mind & Relationships (a deep, calm conversation), 🎨 Create & Settings (feelings canvas, ⚙ Settings, 🫶 My profile & memory). Under the ring: 🔈 read replies aloud, 🌙/☀️ theme.
+- Message bar at the bottom: ✦ opens the floating radial menu, then the text box, 🎙️ microphone (words appear as they speak; it sends by itself when they stop talking, or tap 🎙️ again to stop and send at once; if the browser blocks the microphone, allow it from the 🔒 next to the address) and the send arrow. In Persian the ✦ is on the right, in English and Turkish on the left.
+- The radial menu (tap ✦) has 5 pillars: ⚖️ Legal & Civic (contracts, court papers and petitions, power of attorney, municipality, tax, residency), 📊 Smart Ledger (the private accounting book), 📷 Documents & Vision (camera, gallery, and "Scan a bill or receipt"), 💬 Mind & Relationships (a deep, calm conversation), 🎨 Create & Settings (feelings canvas, ⚙ Settings, 🫶 My profile & memory). Under the ring: 🔈 read replies aloud, 🌙/☀️ theme, 📲 Install app (Android and computers: one tap; iPhone: Safari Share ⬆️ → "Add to Home Screen"; an Android APK download is also offered).
 - Smart Ledger: this month's income, expenses and net; upcoming bills and installments with "Paid" buttons; spending by category; every entry with edit (✎) and delete; "+ Add entry" for manual entries; 📷 Scan to read a bill photo. A scanned bill shows a card in the chat: "Save to ledger" / "Edit" / "Not now".
-- ⚙ Settings: theme (dark forest / light), read replies aloud, voice selector (neural or phone voice, female/male, pitch, speed, test), "Use my ledger in money questions", PIN lock, add to home screen.
+- ⚙ Settings: theme (dark forest / light), read replies aloud, voice selector (neural or phone voice, female/male, pitch, speed, test), "Use my ledger in money questions", PIN lock, 📲 Install app.
 - 🫶 My profile & memory: name, language, city, financial situation, family, what Yaren remembers (edit or delete each fact), Encrypted backup (email to yourself, download, restore with a passphrase), clear chat, delete everything.
 - Privacy: everything is stored encrypted on this phone only. Messages go to Google AI to make replies; bill photos and a short ledger summary go only when they scan or ask about money.
 [CRISIS_LINES]
