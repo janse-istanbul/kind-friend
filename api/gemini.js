@@ -9,8 +9,8 @@
  *   so the app can tell the user that live search was skipped.
  *
  * Lock-down (v3.0):
- *   - Origin: only https://kind-friend-six.vercel.app, this deployment's own URL
- *     (Vercel previews) and any ALLOWED_ORIGINS. Requests with no Origin, or from
+ *   - Origin: only https://kind-friend-six.vercel.app, this project's preview URLs
+ *     (kind-friend-…-kindfriend1.vercel.app) and any ALLOWED_ORIGINS. Requests with no Origin, or from
  *     another site, get 403. (A script can fake headers, so the rate limits below
  *     are the real guard against quota draining.)
  *   - Rate limit per IP: 20 messages / 10 minutes and 150 / day, plus a ceiling
@@ -28,6 +28,9 @@ export const config = { maxDuration: 60 };
 
 const MODEL = 'gemini-3.5-flash-lite'; // forced: other models have 0 free quota on this key
 const PRODUCTION_ORIGIN = 'https://kind-friend-six.vercel.app';
+// This project's own Vercel preview addresses only (they always end in "-kindfriend1.vercel.app",
+// the team's scope). Not every *.vercel.app: that would let any Vercel site use our quota.
+const PREVIEW_ORIGIN = /^https:\/\/kind-friend-[a-z0-9-]+-kindfriend1\.vercel\.app$/;
 const MAX_BODY = 8 * 1024 * 1024;  // photos arrive as base64 (the app compresses them to well under 1 MB)
 const MAX_TURNS = 60;
 const LIMITS = [
@@ -81,7 +84,7 @@ export function originAllowed(request, env = process.env) {
   const site = request.headers.get('sec-fetch-site');
   if (site && site !== 'same-origin' && site !== 'same-site') return false;
   const local = env.VERCEL_ENV !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
-  return local || allowedOrigins(env).has(origin);
+  return local || PREVIEW_ORIGIN.test(origin) || allowedOrigins(env).has(origin);
 }
 
 /** Forward only what the app itself sends. */

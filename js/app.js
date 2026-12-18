@@ -13,6 +13,7 @@ import * as voice from './speech.js';
 import { startOnboarding } from './onboarding.js';
 import { requireUnlock, choosePin, verifyPin } from './lock.js';
 import { applyDirection, compressImage, esc, renderMarkdown, toast } from './ui-helpers.js';
+import { wirePlaceInputs } from './places.js';
 
 const $ = (sel) => document.querySelector(sel);
 const chatEl = $('#chat');
@@ -66,13 +67,13 @@ async function boot() {
 
 function applyI18n() {
   document.querySelectorAll('[data-i18n]').forEach((el) => (el.textContent = t(el.dataset.i18n)));
-  // Persian header shows both names, stacked so it fits on small phones: "Yaren" over "همدست".
+  // Persian header shows both spellings, stacked so it fits on small phones: "یارن" over "Yaren".
   const brand = document.querySelector('.brand-name');
   const [main, sub] = t('appName').split('•').map((x) => x.trim());
   brand.innerHTML = sub ? `${esc(main)}<span class="brand-sub">${esc(sub)}</span>` : esc(main);
   document.querySelectorAll('[data-i18n-ph]').forEach((el) => (el.placeholder = t(el.dataset.i18nPh)));
   document.querySelectorAll('[data-i18n-label]').forEach((el) => el.setAttribute('aria-label', t(el.dataset.i18nLabel)));
-  document.title = uiLang() === 'fa' ? 'Yaren • همدست' : APP_NAME;
+  document.title = APP_NAME;
   $('#btn-mic').hidden = !voice.canListen;
   renderLangSwitch();
   refreshThemeButton();
@@ -275,7 +276,49 @@ function toggleSpeak(msg, btn) {
   voice.speak(plainText(msg, false), state.profile.language, msg.id, state.profile.vibe, () => {
     btn.classList.remove('speaking');
     btn.textContent = `🔊 ${t('readAloud')}`;
-  });
+  }, voicePref());
+}
+
+const voicePref = () => ({
+  voiceURI: state.settings.voiceURI,
+  gender: state.settings.voiceGender,
+  pitch: state.settings.voicePitch,
+  rate: state.settings.voiceRate,
+});
+
+/** Settings → Voice: device voices for the chat language (female/male guessed from the name), pitch, speed. */
+function voiceFieldsHtml() {
+  if (!voice.canSpeak) return '';
+  const s = state.settings;
+  const list = voice.voicesFor(state.profile.language);
+  const sel = (v, cur) => (v === cur ? 'selected' : '');
+  const autoVal = s.voiceURI ? '' : `auto:${s.voiceGender || ''}`;
+  const g = (v) => { const x = voice.voiceGender(v); return x ? ` · ${t(x === 'female' ? 'voiceFemale' : 'voiceMale')}` : ''; };
+  return `<fieldset class="voice-box">
+      <legend>🗣️ ${esc(t('voiceSection'))}</legend>
+      <label class="field"><span>${esc(t('voicePick'))}</span><select name="voice">
+        <option value="auto:" ${sel('auto:', autoVal)}>${esc(t('voiceAuto'))}</option>
+        <option value="auto:female" ${sel('auto:female', autoVal)}>${esc(t('voiceAutoFemale'))}</option>
+        <option value="auto:male" ${sel('auto:male', autoVal)}>${esc(t('voiceAutoMale'))}</option>
+        ${list.map((v) => `<option value="${esc(v.voiceURI)}" ${sel(v.voiceURI, s.voiceURI)}>${esc(v.name)} (${esc(v.lang)})${esc(g(v))}</option>`).join('')}
+      </select></label>
+      ${list.length ? '' : `<p class="muted small">${esc(t('voiceNone'))}</p>`}
+      <label class="field"><span>${esc(t('voicePitch'))} <output data-out="voicePitch">${Number(s.voicePitch || 1).toFixed(1)}</output></span>
+        <input type="range" name="voicePitch" min="0.5" max="1.5" step="0.1" value="${Number(s.voicePitch || 1)}"></label>
+      <label class="field"><span>${esc(t('voiceRate'))} <output data-out="voiceRate">${Number(s.voiceRate || 1).toFixed(1)}×</output></span>
+        <input type="range" name="voiceRate" min="0.6" max="1.6" step="0.1" value="${Number(s.voiceRate || 1)}"></label>
+      <button class="btn" type="button" data-voice-test>▶️ ${esc(t('voiceTest'))}</button>
+    </fieldset>`;
+}
+
+/** Read the voice fields from the settings form into state.settings. */
+function readVoiceFields(form) {
+  const v = form.querySelector('[name="voice"]');
+  if (!v) return;
+  if (v.value.startsWith('auto:')) { state.settings.voiceURI = ''; state.settings.voiceGender = v.value.slice(5); }
+  else { state.settings.voiceURI = v.value; state.settings.voiceGender = ''; }
+  state.settings.voicePitch = Number(form.querySelector('[name="voicePitch"]').value) || 1;
+  state.settings.voiceRate = Number(form.querySelector('[name="voiceRate"]').value) || 1;
 }
 
 function choiceRow(choices) {
@@ -566,8 +609,8 @@ function renderProfileDrawer(el) {
       <label class="field"><span>${esc(t('language'))}</span><select name="language">
         ${LANGUAGES.map((l) => `<option value="${l.code}" ${p.language === l.code ? 'selected' : ''}>${l.label}</option>`).join('')}</select></label>
       <div class="row2">
-        <label class="field"><span>${esc(t('country'))}</span><input name="country" value="${esc(p.country)}"></label>
-        <label class="field"><span>${esc(t('city'))}</span><input name="city" value="${esc(p.city)}"></label>
+        <label class="field"><span>${esc(t('country'))}</span><input name="country" autocomplete="off" value="${esc(p.country)}"></label>
+        <label class="field"><span>${esc(t('city'))}</span><input name="city" autocomplete="off" value="${esc(p.city)}"></label>
       </div>
       <label class="field"><span>${esc(t('finance'))}</span><select name="finance">
         <option value=""></option>${finOpt('crisis', 'finCrisis')}${finOpt('tight', 'finTight')}${finOpt('stable', 'finStable')}</select></label>
@@ -599,6 +642,7 @@ function renderProfileDrawer(el) {
       <p class="muted small">${esc(t('supportNote'))}</p></div>` : ''}`;
 
   el.querySelector('[data-close]').onclick = closeDrawers;
+  wirePlaceInputs(el.querySelector('[name="country"]'), el.querySelector('[name="city"]'), p.language);
   el.querySelector('#profile-form').onsubmit = async (e) => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(e.target));
@@ -698,6 +742,7 @@ function renderSettingsDrawer(el) {
       <label class="field"><span>${esc(t('theme'))}</span><select name="theme">
         ${theme('dark', 'themeDarkName')}${theme('light', 'themeLightName')}</select></label>
       <label class="switch"><input type="checkbox" name="autoSpeak" ${s.autoSpeak ? 'checked' : ''}><span>🔊 ${esc(t('autoSpeak'))}</span></label>
+      ${voiceFieldsHtml()}
       <details class="advanced" ${s.advanced ? 'open' : ''}>
       <summary>🛠️ ${esc(t('advanced'))}</summary>
       <div class="stack">
@@ -733,6 +778,13 @@ function renderSettingsDrawer(el) {
   const form = el.querySelector('#settings-form');
   form.querySelector('details.advanced').ontoggle = (e) => { state.settings.advanced = e.target.open; memory.saveSettings(); };
   el.querySelector('[data-close]').onclick = closeDrawers;
+  form.querySelectorAll('input[type="range"]').forEach((r) => r.addEventListener('input', () => {
+    form.querySelector(`[data-out="${r.name}"]`).textContent = Number(r.value).toFixed(1) + (r.name === 'voiceRate' ? '×' : '');
+  }));
+  form.querySelector('[data-voice-test]')?.addEventListener('click', () => {
+    readVoiceFields(form);
+    voice.speak(t('voiceTestText'), state.profile.language, 'voice-test', state.profile.vibe, null, voicePref());
+  });
   form.onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(form);
@@ -745,6 +797,7 @@ function renderSettingsDrawer(el) {
       autoSpeak: fd.get('autoSpeak') === 'on',
       webSearch: fd.get('webSearch') === 'on',
     });
+    readVoiceFields(form);
     applyTheme();
     await memory.saveSettings();
     toast(t('saved'));
@@ -839,6 +892,11 @@ function wireEvents() {
   });
 
   addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; });
+  // Device voices load late on some phones: refresh the voice list if Settings is open and still empty.
+  voice.onVoicesChanged(() => {
+    const d = $('#drawer-settings');
+    if (!d.hidden && d.querySelectorAll('[name="voice"] option').length <= 3) renderSettingsDrawer(d);
+  });
 }
 
 function downloadBlob(blob, name) {

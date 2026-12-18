@@ -5,6 +5,18 @@
 
 const STRINGS = {
   fa: {
+    voiceSection: "صدای یارن",
+    voiceAuto: "خودکار (بهترین صدای گوشی)",
+    voiceAutoFemale: "خودکار: صدای زن",
+    voiceAutoMale: "خودکار: صدای مرد",
+    voiceFemale: "زن",
+    voiceMale: "مرد",
+    voicePitch: "زیر و بمی صدا",
+    voiceRate: "سرعت خواندن",
+    voiceTest: "امتحان صدا",
+    voiceTestText: "سلام، من یارن هستم. همین‌جا کنارت هستم.",
+    voiceNone: "روی این گوشی صدای فارسی نصب نیست؛ از تنظیمات گوشی (متن به گفتار) یک صدا نصب کن.",
+    voicePick: "صدا",
     // v3.0 (Yaren)
     intro1Title: "سلام، من فقط مال تو هستم.",
     intro1Body: "من یارن هستم و همین‌جا روی گوشی‌ات زندگی می‌کنم تا گوش بدهم، کمکت کنم نامه‌ها و قراردادهای سخت را بخوانی، و برای زندگی روزمره‌ات راه‌حل واقعی پیدا کنم؛ بدون این‌که قضاوتت کنم.",
@@ -85,7 +97,7 @@ const STRINGS = {
     keysSection: 'کلیدهای API',
     webSearch: 'جستجوی زنده در گوگل (با Gemini)',
     webSearchNote: 'برای قانون‌ها، کمک‌ها و قیمت‌های به‌روز. ماهانه تعدادی جستجوی رایگان دارد و بعد از آن هزینه دارد.',
-    appName: 'Yaren • همدست',
+    appName: 'یارن • Yaren',
     tagline: 'همراه مهربان زندگی',
     // onboarding
     ob2Title: 'کجا زندگی می‌کنی؟',
@@ -202,6 +214,18 @@ const STRINGS = {
     moreLangs: 'یارن به این زبان‌ها هم جواب می‌دهد (منوها انگلیسی می‌مانند):',
   },
   en: {
+    voiceSection: "Yaren's voice",
+    voiceAuto: "Automatic (the device's best voice)",
+    voiceAutoFemale: "Automatic: female voice",
+    voiceAutoMale: "Automatic: male voice",
+    voiceFemale: "female",
+    voiceMale: "male",
+    voicePitch: "Pitch",
+    voiceRate: "Reading speed",
+    voiceTest: "Test voice",
+    voiceTestText: "Hi, I'm Yaren. I'm right here with you.",
+    voiceNone: "No voice for this language is installed on this device; add one in your phone's text-to-speech settings.",
+    voicePick: "Voice",
     // v3.0 (Yaren)
     intro1Title: "Hi, I belong only to you.",
     intro1Body: "I live right here on your phone to listen, help you read difficult letters and contracts, and find real solutions for your daily life — without judging you.",
@@ -392,6 +416,18 @@ const STRINGS = {
     moreLangs: 'Yaren also replies in these languages (menus stay in English):',
   },
   tr: {
+    voiceSection: "Yaren’in sesi",
+    voiceAuto: "Otomatik (cihazın en iyi sesi)",
+    voiceAutoFemale: "Otomatik: kadın sesi",
+    voiceAutoMale: "Otomatik: erkek sesi",
+    voiceFemale: "kadın",
+    voiceMale: "erkek",
+    voicePitch: "Ses tonu",
+    voiceRate: "Okuma hızı",
+    voiceTest: "Sesi dene",
+    voiceTestText: "Merhaba, ben Yaren. Tam buradayım, yanındayım.",
+    voiceNone: "Bu cihazda bu dil için ses yüklü değil; telefonun metin okuma ayarlarından bir ses ekle.",
+    voicePick: "Ses",
     // v3.0 (Yaren)
     intro1Title: "Merhaba, ben yalnızca sana aitim.",
     intro1Body: "Seni dinlemek, zor mektupları ve sözleşmeleri okumana yardım etmek ve günlük hayatın için gerçek çözümler bulmak için tam burada, telefonunda yaşıyorum — seni yargılamadan.",

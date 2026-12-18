@@ -11,6 +11,7 @@ import { state, updateProfile, saveSettings } from './memory.js';
 import { t, setUiLang } from './i18n.js';
 import { canListen, listen, stopListening } from './speech.js';
 import { applyDirection, esc } from './ui-helpers.js';
+import { wirePlaceInputs } from './places.js';
 
 const root = () => document.getElementById('onboarding');
 
@@ -143,12 +144,13 @@ export async function startOnboarding(onDone) {
         <h1 id="ob-title" class="ob-title">${t('ob2Title')}</h1>
         <p class="ob-body">${t('ob2Body')}</p>
         <label class="field"><span>${t('country')}</span>
-          <input id="ob-country" autocomplete="country-name" placeholder="${t('countryPh')}" value="${esc(p.country)}"></label>
+          <input id="ob-country" autocomplete="off" placeholder="${t('countryPh')}" value="${esc(p.country)}"></label>
         <label class="field"><span>${t('city')}</span>
-          <input id="ob-city" autocomplete="address-level2" placeholder="${t('cityPh')}" value="${esc(p.city)}"></label>
+          <input id="ob-city" autocomplete="off" placeholder="${t('cityPh')}" value="${esc(p.city)}"></label>
         <div class="ob-actions">
           <button class="btn ghost" data-back>${t('back')}</button>
           <button class="btn primary" data-next>${t('next')}</button></div>`);
+      wirePlaceInputs(el.querySelector('#ob-country'), el.querySelector('#ob-city'), p.language);
       el.querySelector('#ob-country').focus();
     }
 

@@ -1,9 +1,21 @@
-# Yaren (یارن • همدست) — v3.0 "Master Update"
+# Yaren (یارن) — v3.1
+
+## What's new in v3.1
+- **Pure "Yaren" name.** The Persian header reads "یارن" over "Yaren"; the old name is gone from the interface.
+- **Breathing aurora** behind the dark forest theme: two soft layers drift and breathe slowly (GPU-friendly, switched off for "reduce motion").
+- **Faster mic.** Voice input sends 1.5 seconds after you stop talking, or at once when you tap 🎙️ again (`SILENCE_MS` in `js/speech.js`).
+- **Country & city suggestions** while typing, in onboarding and the profile (Turkey, Iran, Afghanistan, Europe and more; `js/places.js`).
+- **Voice picker** in Settings: automatic / female / male or any installed voice, plus pitch and reading speed, with a test button.
+- **Preview servers work.** `/api/gemini` also accepts this project's own Vercel preview addresses (`kind-friend-…-kindfriend1.vercel.app`), but not other `*.vercel.app` sites.
+- **Android APK.** `.github/workflows/build-apk.yml` builds an APK with Capacitor (`capacitor.config.json`) on every push. Pushes to `main` publish it under **Releases → Yaren Android (latest)**. The app opens the live site, so it is always up to date. Note: Android's in-app browser has no speech recognition, so the 🎙️ button is hidden inside the APK (read-aloud still works). Use the Home Screen web app for voice input.
+- **iOS Home Screen.** Apple touch icon, dark status bar and launch screens for current iPhones and iPads (`icons/splash/`).
+
+# v3.0 "Master Update"
 
 Yaren (formerly Hamdast) is a warm life companion. It's an installable PWA built from plain HTML, CSS and ES-module JavaScript, with no build step. The interface comes in Persian (right-to-left), Turkish and English.
 
 ## What's new in v3.0
-- **New name: Yaren.** The Persian UI shows "Yaren • همدست". Storage keys are unchanged, so existing users keep their data.
+- **New name: Yaren.** Storage keys are unchanged, so existing users keep their data.
 - **Ownership welcome + honest privacy.** The first card says "Hi, I belong only to you…". The second card states plainly that the profile, drawings and chat history stay encrypted on the device, while messages are sent to Google AI to generate replies. The old "100% private / no server" wording is gone everywhere.
 - **Soothing dark forest green theme by default** (`#071A15` background, `#0F2922` cards, `#34D399` / `#6EE7B7` mint, warm gold/pink accents). The soft pastel light theme is one tap away: 🌙/☀️ in the header, and it is remembered.
 - **FA | TR | EN switcher** in the header and on every onboarding card.

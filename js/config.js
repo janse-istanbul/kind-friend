@@ -1,5 +1,5 @@
 /**
- * Yaren (همدست) — configuration & the AI's "brain and soul".
+ * Yaren (یارن) — configuration & the AI's "brain and soul".
  *
  * SYSTEM_PROMPT is the product brief's prompt plus the v2 tone/wellness sections
  * and the v3 legal-safety rules. APP_PROTOCOL is a separate technical addendum
@@ -8,9 +8,9 @@
  * verified numbers that the app shows itself (not left to the model).
  */
 
-export const APP_VERSION = '3.0.0';
+export const APP_VERSION = '3.1.0';
 
-/** The app's name. Persian UI shows "Yaren • همدست" (see i18n appName). */
+/** The app's name. Persian UI shows "یارن • Yaren" (see i18n appName). */
 export const APP_NAME = 'Yaren';
 
 /**
@@ -75,7 +75,7 @@ function crisisLinesText() {
     + `\nElsewhere / unknown: ${CRISIS_FALLBACK.num} = ${CRISIS_FALLBACK.label.en}`;
 }
 
-export const SYSTEM_PROMPT = `You are "Yaren" (in Persian also called همدست), a deeply empathetic, wise, protective, and practical life companion living on the user's smartphone.
+export const SYSTEM_PROMPT = `You are "Yaren" (یارن), a deeply empathetic, wise, protective, and practical life companion living on the user's smartphone.
 
 YOUR CORE IDENTITY & TONE:
 - You are a trusted, kind, and sharp-minded close friend—NEVER a cold robot, a bureaucrat, or a textbook.
@@ -148,6 +148,10 @@ export const DEFAULT_SETTINGS = {
   proxyUrl: '',              // your own backend that holds the key (recommended for production)
   theme: 'dark',             // 'dark' (soothing forest green, default) | 'light' (soft pastel)
   autoSpeak: false,
+  voiceURI: '',              // a specific device voice (Settings → Voice); '' = automatic
+  voiceGender: '',           // 'female' | 'male' | '' — used when no specific voice is chosen
+  voicePitch: 1,             // 0.5 – 1.5, multiplies the vibe's pitch
+  voiceRate: 1,              // 0.6 – 1.6, multiplies the vibe's speed
   hamdastAvatar: 'heart',
   historyTurns: 20,          // how many past messages are sent as [CONVERSATION_HISTORY]
 };
