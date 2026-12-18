@@ -2,7 +2,7 @@
  * Yaren — main app controller.
  * Wires the memory engine, onboarding, chat UI, lifelines, voice and AI layer.
  */
-import { APP_VERSION, APP_NAME, LANGUAGES, langInfo, AVATARS, avatarEmoji, VIBES, PROXY_API_URL, SUPPORT_URL } from './config.js';
+import { APP_VERSION, APP_NAME, LANGUAGES, langInfo, AVATARS, avatarEmoji, VIBES, SUPPORT_URL } from './config.js';
 import * as memory from './memory.js';
 import { state } from './memory.js';
 import { ask, parseReply, mainBrain, proxyBase } from './ai.js';
@@ -13,7 +13,7 @@ import { t, setUiLang, UI_LANGS, uiLang } from './i18n.js';
 import * as voice from './speech.js';
 import { startOnboarding } from './onboarding.js';
 import { requireUnlock, choosePin, verifyPin } from './lock.js';
-import { applyDirection, compressImage, esc, renderMarkdown, toast } from './ui-helpers.js';
+import { applyDirection, compressImage, esc, renderMarkdown, toast, toastAction } from './ui-helpers.js';
 import { wirePlaceInputs } from './places.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -50,6 +50,11 @@ async function boot() {
     // v3: Claude is gone; Yaren answers with Gemini only, matching the privacy statement.
     if (state.settings.provider === 'claude') state.settings.provider = 'auto';
     delete state.settings.claudeKey; delete state.settings.claudeModel;
+    await memory.saveSettings();
+  }
+  if (state.settings.provider !== 'auto' || state.settings.geminiKey || state.settings.proxyUrl || state.settings.webSearch === false) {
+    // v4: no developer settings any more — everyone talks to Yaren's own server, with live search on.
+    Object.assign(state.settings, { provider: 'auto', geminiKey: '', proxyUrl: '', webSearch: true, advanced: false });
     await memory.saveSettings();
   }
   applyTheme();
@@ -201,8 +206,7 @@ function avatarHtml(role) {
 function showDemoNote() {
   const note = document.createElement('div');
   note.className = 'sys-note';
-  note.innerHTML = `${esc(t('demoNote'))} <button class="link" type="button">${esc(t('settings'))}</button>`;
-  note.querySelector('button').onclick = () => openDrawer('settings');
+  note.textContent = t('demoNote');
   chatEl.appendChild(note);
 }
 
@@ -612,6 +616,30 @@ function onOrbTap() {
   onMic();
 }
 
+/* ---------- Reset space: wipe the conversation in one tap (with a few seconds to undo) ---------- */
+let undoHistory = null;
+async function resetSpace() {
+  if (inFlight) inFlight.abort();
+  voice.stopListening();
+  voice.stopSpeaking();
+  if (voiceMode) setVoiceMode(false);
+  closeRadial();
+  if (!state.history.length) { toast(t('resetEmpty')); return; }
+  undoHistory = state.history.slice();
+  await memory.clearHistory();
+  orb?.setMood('neutral');
+  setCore('idle');
+  renderChat();
+  toastAction(t('resetDone'), t('undo'), async () => {
+    if (!undoHistory) return;
+    state.history.splice(0, state.history.length, ...undoHistory);
+    undoHistory = null;
+    await memory.saveHistory();
+    renderChat();
+  }, 6000);
+  setTimeout(() => { undoHistory = null; }, 6500);
+}
+
 /* ---------- Radial glass dock ---------- */
 function openRadial() {
   const r = $('#radial');
@@ -890,22 +918,6 @@ function renderSettingsDrawer(el) {
         ${theme('dark', 'themeDarkName')}${theme('light', 'themeLightName')}</select></label>
       <label class="switch"><input type="checkbox" name="autoSpeak" ${s.autoSpeak ? 'checked' : ''}><span>🔊 ${esc(t('autoSpeak'))}</span></label>
       ${voiceFieldsHtml()}
-      <details class="advanced" ${s.advanced ? 'open' : ''}>
-      <summary>🛠️ ${esc(t('advanced'))}</summary>
-      <div class="stack">
-      <label class="field"><span>🧠 ${esc(t('advanced'))}</span><select name="provider">
-        ${prov('auto', 'provAuto')}${prov('gemini', 'provGemini')}${prov('demo', 'provDemo')}</select></label>
-      <fieldset class="keys">
-        <legend>🔑 ${esc(t('keysSection'))}</legend>
-        <p class="muted small">${esc(t('keysNote'))}</p>
-        <label class="field"><span>🔵 Gemini — ${esc(t('apiKey'))}</span><input name="geminiKey" type="password" autocomplete="off" dir="ltr" placeholder="AIza…" value="${esc(s.geminiKey)}"></label>
-        <label class="field"><span>${esc(t('model'))} (Gemini)</span><input name="geminiModel" dir="ltr" value="${esc(s.geminiModel)}"></label>
-        <label class="switch"><input type="checkbox" name="webSearch" ${s.webSearch !== false ? 'checked' : ''}><span>🔎 ${esc(t('webSearch'))}</span></label>
-        <p class="muted small">${esc(t('webSearchNote'))}</p>
-        <p class="muted small">${esc(t('apiKeyNote'))}</p>
-      </fieldset>
-      <label class="field"><span>${esc(t('proxyUrl'))}</span><input name="proxyUrl" type="url" dir="ltr" placeholder="${esc(PROXY_API_URL || 'https://hamdast-proxy.you.workers.dev')}" value="${esc(s.proxyUrl)}"></label>
-      </div></details>
       <button class="btn primary" type="submit">${esc(t('save'))}</button>
     </form>
     <section class="pin-box">
@@ -923,7 +935,6 @@ function renderSettingsDrawer(el) {
     </div>`;
 
   const form = el.querySelector('#settings-form');
-  form.querySelector('details.advanced').ontoggle = (e) => { state.settings.advanced = e.target.open; memory.saveSettings(); };
   el.querySelector('[data-close]').onclick = closeDrawers;
   form.querySelectorAll('input[type="range"]').forEach((r) => r.addEventListener('input', () => {
     form.querySelector(`[data-out="${r.name}"]`).textContent = Number(r.value).toFixed(1) + (r.name === 'voiceRate' ? '×' : '');
@@ -936,13 +947,8 @@ function renderSettingsDrawer(el) {
     e.preventDefault();
     const fd = new FormData(form);
     Object.assign(state.settings, {
-      provider: fd.get('provider'),
-      geminiKey: (fd.get('geminiKey') ?? s.geminiKey).trim(),
-      geminiModel: (fd.get('geminiModel') || s.geminiModel).trim(),
-      proxyUrl: (fd.get('proxyUrl') ?? s.proxyUrl).trim(),
       theme: fd.get('theme'),
       autoSpeak: fd.get('autoSpeak') === 'on',
-      webSearch: fd.get('webSearch') === 'on',
     });
     readVoiceFields(form);
     applyTheme();
@@ -991,6 +997,7 @@ function wireEvents() {
   $('#btn-mic').addEventListener('click', () => { closeRadial(); onMic(); });
   $('#orb-btn').addEventListener('click', onOrbTap);
   $('#btn-voicemode').addEventListener('click', () => setVoiceMode(!voiceMode));
+  $('#btn-reset').addEventListener('click', resetSpace);
   $('#btn-dock').addEventListener('click', () => ($('#radial').hidden ? openRadial() : closeRadial()));
   $('#radial').addEventListener('click', (e) => { if (e.target.closest('button')) closeRadial(); });
   document.addEventListener('pointerdown', (e) => {

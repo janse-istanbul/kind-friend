@@ -8,7 +8,7 @@
  * verified numbers that the app shows itself (not left to the model).
  */
 
-export const APP_VERSION = '4.0.0';
+export const APP_VERSION = '4.0.1';
 
 /** The app's name. Persian UI shows "یارن • Yaren" (see i18n appName). */
 export const APP_NAME = 'Yaren';
