@@ -173,3 +173,8 @@ body.voice-mode .orb-status { color: #A7F3D0; }
 }
 @media (max-width: 360px) { .hud-top .brand-name { display: inline; } }
 body.onboarding-open .hud-top { visibility: hidden; }
+
+/* ---------- Reset space + undo toast ---------- */
+.glass-chip.icon-only { width: 36px; padding: 0; justify-content: center; font-size: 1.05rem; color: var(--text); }
+.toast.has-action { pointer-events: auto; display: flex; align-items: center; justify-content: center; gap: .6rem; }
+.toast-action { border: 1px solid var(--glass-line); background: rgba(110, 231, 183, .14); color: inherit; border-radius: 999px; min-height: 34px; padding: 0 .9rem; font-weight: 700; }

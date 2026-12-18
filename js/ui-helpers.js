@@ -44,8 +44,22 @@ export function renderMarkdown(src) {
 }
 
 let toastTimer;
+/** A toast with one action button (e.g. "Undo"). */
+export function toastAction(msg, label, onAction, ms = 6000) {
+  toast(msg, ms);
+  const el = document.getElementById('toast');
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'toast-action';
+  btn.textContent = label;
+  btn.onclick = () => { onAction(); el.classList.remove('show'); setTimeout(() => (el.hidden = true), 250); };
+  el.append(' ', btn);
+  el.classList.add('has-action');
+}
+
 export function toast(msg, ms = 2600) {
   const el = document.getElementById('toast');
+  el.classList.remove('has-action');
   el.textContent = msg;
   el.hidden = false;
   el.classList.add('show');
