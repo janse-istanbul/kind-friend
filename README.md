@@ -1,5 +1,15 @@
 # Yaren (یارن) — v4.0 "Spatial"
 
+## What's new in v5.0 — life & financial intelligence
+- **Readable everywhere:** every message sits in dark frosted glass (`rgba(5,22,17,.82)` + 16px blur; white glass in light mode). Once a chat starts, the orb rises and dims behind it.
+- **Smart Ledger (📊):** a private accounting book stored only in the encrypted on-device vault (and in the encrypted backup). Monthly income / expenses / net, upcoming bills and installments with "Paid", spending by category, manual add / edit / delete with undo.
+- **Bill & receipt scanning:** 📷 Documents → "Scan a bill or receipt" (or 📷 Scan in the ledger). Gemini Vision reads type, category, amount, currency, date and due date and returns a `[[LEDGER: {...}]]` tag; the app shows "Save to your private ledger?" in the chat. Nothing is saved without a tap.
+- **Budget advice with real numbers:** a compact `[PRIVATE_LEDGER]` summary (this month's totals, top categories, the next unpaid bills) goes to Gemini **only** with a scan or when one of the last two messages is about money. Settings → "Use my ledger in money questions" turns it off.
+- **For everyone:** the persona adapts from survival mode to executive / high-net-worth strategist; new financial levels (comfortable, business owner, significant wealth).
+- **5 pillars in the radial dock:** ⚖️ Legal & Civic, 📊 Smart Ledger, 📷 Documents & Vision, 💬 Mind & Relationships, 🎨 Create & Settings. ⚙ Settings is also in the top bar.
+- **Self-aware:** `[APP_MAP]` in the prompt describes the real v5 interface, so "where is…?" questions get exact directions.
+- Unchanged: `/api/gemini` locked to `gemini-3.5-flash-lite`, origin lock and rate limits, no developer/API settings for users, crisis numbers.
+
 ## What's new in v4.0
 - **Spatial interface.** No chat boxes or button rows. The app is a deep cosmic-emerald void (`#030D0A` → `#081F18`) with starlight. Yaren's words float as luminous text under a **Living Core** (`js/orb.js`, an HTML5 canvas). The core breathes when idle, ripples with your voice, sends golden-emerald waves while thinking, pulses with Yaren's voice, and changes colour with your mood (deep teal for anxiety, emerald-gold for a breakthrough). The AI reports the mood with a hidden `[[MOOD: …]]` tag, and the app also guesses it on the device.
 - **Radial glass dock.** All tools sit behind the ✦ button: document/photo reader, feelings canvas, life navigator, talk it through, memory and settings. The read-aloud and theme toggles and the quiet support link sit there too. The **FA | TR | EN** pill is always pinned top-right.
