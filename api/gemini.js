@@ -2,8 +2,10 @@
  * Hamdast central proxy — Gemini (Vercel Function, Node.js runtime).
  * Runs on the same domain as the app, so ISPs that block workers.dev can't block it.
  *
- *   POST /api/gemini?model=gemini-3.5-flash-lite
+ *   POST /api/gemini   (any ?model= is ignored: always gemini-3.5-flash-lite, the model with free quota)
  *   body: Gemini generateContent body  →  streams Gemini's SSE straight back
+ *   If Google answers 429 (quota) and the request used Google Search grounding,
+ *   it retries once without grounding, so the user still gets a reply.
  *
  * Vercel → Project → Settings → Environment Variables:
  *   GEMINI_API_KEY   (required)
@@ -13,8 +15,7 @@
  */
 export const config = { maxDuration: 60 };
 
-const MODELS = new Set(['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash']);
-const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+const MODEL = 'gemini-3.5-flash-lite'; // forced: other models have 0 free quota on this key
 const MAX_BODY = 12 * 1024 * 1024;                       // photos arrive as base64
 const LIMIT = { requests: 40, windowMs: 10 * 60 * 1000 }; // per IP, same as the Worker (best effort, per instance)
 const hits = new Map();
@@ -53,17 +54,23 @@ export async function POST(request) {
   let body;
   try { body = await request.json(); } catch { return json(400, 'Bad JSON.'); }
 
-  const asked = new URL(request.url).searchParams.get('model');
-  const model = MODELS.has(asked) ? asked : DEFAULT_MODEL;
   body.generationConfig = { ...(body.generationConfig || {}) };
   body.generationConfig.maxOutputTokens = Math.min(body.generationConfig.maxOutputTokens || 8000, 8000);
 
-  const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`, {
+  const call = (b) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:streamGenerateContent?alt=sse`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
-    body: JSON.stringify(body),
+    body: JSON.stringify(b),
     signal: request.signal,
   });
+
+  let upstream = await call(body);
+  if (upstream.status === 429 && body.tools) {
+    // Grounding has its own (smaller) quota; answer without live search rather than fail.
+    await upstream.body?.cancel();
+    delete body.tools;
+    upstream = await call(body);
+  }
 
   return new Response(upstream.body, {
     status: upstream.status,

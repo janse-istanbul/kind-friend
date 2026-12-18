@@ -30,6 +30,7 @@ import { state, buildProfileContext, recentTurns } from './memory.js';
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
 const ANTHROPIC_VERSION = '2026-10-21';
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+const GEMINI_PROXY_MODEL = 'gemini-3.5-flash-lite';
 
 export const MODEL_NAMES = { claude: 'Claude', gemini: 'Gemini' };
 
@@ -166,7 +167,9 @@ async function callClaude(system, turns, onText, signal) {
 async function callGemini(system, turns, onText, signal) {
   const key = (state.settings.geminiKey || '').trim();
   if (!key && !proxyBase()) throw new Error('No Gemini key or central server configured.');
-  const model = state.settings.geminiModel || 'gemini-3.5-flash-lite';
+  // The central server only runs gemini-3.5-flash-lite (the model with free quota). A model saved
+  // in Settings by an older version (e.g. gemini-3.8-flash) is used only with the user's own key.
+  const model = key ? state.settings.geminiModel || GEMINI_PROXY_MODEL : GEMINI_PROXY_MODEL;
   const body = {
     systemInstruction: { parts: [{ text: system.join('\n\n') }] },
     contents: turns.map((t) => ({
