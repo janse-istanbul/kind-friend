@@ -33,8 +33,15 @@ const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 export const MODEL_NAMES = { claude: 'Claude', gemini: 'Gemini' };
 
-/** Base URL of the central proxy (Settings override, else the built-in one). '/api' stays relative. */
-export const proxyBase = () => ((state.settings.proxyUrl || '').trim() || PROXY_API_URL || '').replace(/\/+$/, '');
+/**
+ * Base URL of the central proxy (Settings override, else the built-in one). '/api' stays relative.
+ * A saved override pointing at workers.dev is ignored: some ISPs block that domain.
+ */
+export const proxyBase = () => {
+  const saved = (state.settings.proxyUrl || '').trim();
+  const usable = saved && !/\.workers\.dev(\/|$)/i.test(saved) ? saved : '';
+  return (usable || PROXY_API_URL || '').replace(/\/+$/, '');
+};
 
 /** Which model actually answers as Hamdast right now: 'claude' | 'gemini' | 'demo'. */
 export function mainBrain() {
