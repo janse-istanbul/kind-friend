@@ -1,7 +1,7 @@
 {
-  "name": "hamdast",
-  "version": "2.1.0",
+  "name": "yaren",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
-  "description": "Hamdast — warm, private life companion PWA. Static files + Vercel Functions in /api (no build step)."
+  "description": "Yaren (همدست) — warm life companion PWA. Static files + one Vercel Function in /api (no build step)."
 }

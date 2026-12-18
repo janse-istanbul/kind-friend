@@ -134,8 +134,8 @@ export function recentTurns() {
     .filter((m) => !m.local) // skip local-only UI messages (e.g. openers, errors)
     .slice(-n)
     .map((m) => {
-      // Put copyable prompts back in, so the AI knows what it already wrote.
-      const text = (m.text || '').replace(/@@PROMPT(\d+)@@/g, (_, i) => `[[PROMPT]]\n${m.prompts?.[i] ?? ''}\n[[/PROMPT]]`);
+      // Legacy v2 messages may hold prompt placeholders; fill them back in as plain text.
+      const text = (m.text || '').replace(/@@PROMPT(\d+)@@/g, (_, i) => m.prompts?.[i] ?? '');
       return { role: m.role, text: m.hasImage ? `[Shared a document photo] ${text}` : text };
     });
 }
@@ -163,7 +163,7 @@ async function passKey(pass, salt) {
 }
 
 export async function exportEncryptedBackup(pass) {
-  const { claudeKey, geminiKey, ...settings } = state.settings;
+  const { claudeKey, geminiKey, ...settings } = state.settings; // eslint-disable-line no-unused-vars
   const payload = JSON.stringify({ profile: state.profile, history: state.history, settings });
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -184,7 +184,7 @@ export async function importEncryptedBackup(text, pass) {
     plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(file.iv) }, key, unb64(file.data));
   } catch { throw new Error('wrong-pass'); }
   const data = JSON.parse(new TextDecoder().decode(plain));
-  const keep = { claudeKey: state.settings.claudeKey, geminiKey: state.settings.geminiKey };
+  const keep = { geminiKey: state.settings.geminiKey };
   state.profile = { ...structuredClone(EMPTY_PROFILE), ...data.profile, onboarded: true };
   state.history = Array.isArray(data.history) ? data.history : [];
   state.settings = { ...DEFAULT_SETTINGS, ...data.settings, ...keep };

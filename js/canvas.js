@@ -2,7 +2,7 @@
  * Feelings canvas (بوم احساسات) — a calm drawing & handwriting pad.
  *  - Finger, mouse or stylus (uses pen pressure when available)
  *  - Pastel pink / blue brushes, ink, eraser, size, undo, clear
- *  - "Send to Hamdast" hands the drawing to the chat as an image
+ *  - "Send to Yaren" hands the drawing to the chat as an image
  * Nothing is saved unless the user sends or downloads it.
  */
 import { t } from './i18n.js';
@@ -117,7 +117,7 @@ export function openCanvas({ onSend }) {
   el.querySelector('[data-act="save"]').onclick = () => {
     const a = document.createElement('a');
     a.href = canvas.toDataURL('image/png');
-    a.download = `hamdast-canvas-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.png`;
+    a.download = `yaren-canvas-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.png`;
     a.click();
   };
   el.querySelector('[data-act="send"]').onclick = () => {

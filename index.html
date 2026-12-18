@@ -3,17 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <title>همدست · Hamdast</title>
-  <meta name="description" content="Hamdast — a warm, private life companion that lives on your phone.">
-  <meta name="theme-color" content="#E0F2FE" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0F172A" media="(prefers-color-scheme: dark)">
+  <title>Yaren • همدست</title>
+  <meta name="description" content="Yaren — a warm life companion that lives on your phone: reads difficult letters, finds free help, and listens without judging.">
+  <meta name="theme-color" content="#071A15">
+  <script>
+    // Apply the saved theme before first paint (dark forest green is the default) to avoid a flash.
+    try { document.documentElement.dataset.theme = localStorage.getItem('hamdast.theme') === 'light' ? 'light' : 'dark'; } catch (e) { document.documentElement.dataset.theme = 'dark'; }
+  </script>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="همدست">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Yaren">
   <!-- Vazirmatn: a clear, open-licence Persian/Latin typeface. Cached by the service worker for offline use. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -25,14 +28,18 @@
   <header class="topbar">
     <button class="icon-btn avatar-btn" id="btn-profile" aria-label="Profile" data-i18n-label="memTitle">🫶</button>
     <div class="brand">
-      <!-- The living heart: a gentle heartbeat so Hamdast always feels present -->
+      <!-- The living heart: a gentle heartbeat so Yaren always feels present -->
       <div class="heart-logo" aria-hidden="true">
         <svg viewBox="0 0 24 24"><path fill="#fff" d="M12 21s-7.5-4.6-10-9.4C.4 8.3 2.4 4.5 6.2 4.5c2.2 0 3.8 1.2 5.8 3.4 2-2.2 3.6-3.4 5.8-3.4 3.8 0 5.8 3.8 4.2 7.1C19.5 16.4 12 21 12 21z"/></svg>
       </div>
-      <div><div class="brand-name" data-i18n="appName">همدست</div>
+      <div><div class="brand-name" data-i18n="appName">Yaren • همدست</div>
         <div class="brand-tag" data-i18n="tagline"></div></div>
     </div>
     <div class="top-actions">
+      <div class="lang-switch" id="lang-switch" role="group" aria-label="Language">
+        <button type="button" data-lang="fa" lang="fa">FA</button><button type="button" data-lang="tr" lang="tr">TR</button><button type="button" data-lang="en" lang="en">EN</button>
+      </div>
+      <button class="icon-btn" id="btn-theme" aria-label="Theme" data-i18n-label="themeToggle" aria-pressed="true">🌙</button>
       <button class="icon-btn" id="btn-voice" aria-label="Read aloud" data-i18n-label="autoSpeak" aria-pressed="false">🔈</button>
       <button class="icon-btn" id="btn-settings" aria-label="Settings" data-i18n-label="settings">⚙️</button>
     </div>
@@ -46,7 +53,6 @@
   <!-- ===== Bottom dock: lifelines + composer ===== -->
   <footer class="dock">
     <div id="nav-sheet" class="nav-sheet" hidden></div>
-    <div id="guide-sheet" class="nav-sheet" hidden></div>
     <div id="doc-sheet" class="doc-sheet" hidden>
       <button class="chip" id="btn-camera">📷 <span data-i18n="camera"></span></button>
       <button class="chip" id="btn-gallery">🖼️ <span data-i18n="gallery"></span></button>
@@ -56,7 +62,7 @@
       <button class="lifeline" id="life-doc"><span aria-hidden="true">📷</span><span data-i18n="lifeDoc"></span></button>
       <button class="lifeline" id="life-nav"><span aria-hidden="true">🧭</span><span data-i18n="lifeNav"></span></button>
       <button class="lifeline" id="life-talk"><span aria-hidden="true">💬</span><span data-i18n="lifeTalk"></span></button>
-      <button class="lifeline" id="life-guide"><span aria-hidden="true">🤖</span><span data-i18n="lifeGuide"></span></button>
+      <button class="lifeline" id="life-canvas"><span aria-hidden="true">🎨</span><span data-i18n="lifeCanvas"></span></button>
     </nav>
 
     <div id="attach-preview" class="attach-preview" hidden>
@@ -64,7 +70,6 @@
     </div>
 
     <form id="composer" class="composer" autocomplete="off">
-      <button type="button" class="icon-btn" id="btn-canvas" aria-label="Feelings canvas" data-i18n-label="canvas">🎨</button>
       <button type="button" class="icon-btn" id="btn-mic" aria-label="Speak" data-i18n-label="speakNow">🎙️</button>
       <textarea id="input" rows="1" data-i18n-ph="composerPh" enterkeyhint="send"></textarea>
       <button type="submit" class="send-btn" id="btn-send" aria-label="Send" data-i18n-label="send">

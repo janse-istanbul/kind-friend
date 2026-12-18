@@ -1,4 +1,21 @@
-# Hamdast (همدست) — v2.0 "Soulful, Human-First Edition"
+# Yaren (یارن • همدست) — v3.0 "Master Update"
+
+Yaren (formerly Hamdast) is a warm life companion. It's an installable PWA built from plain HTML, CSS and ES-module JavaScript, with no build step. The interface comes in Persian (right-to-left), Turkish and English.
+
+## What's new in v3.0
+- **New name: Yaren.** The Persian UI shows "Yaren • همدست". Storage keys are unchanged, so existing users keep their data.
+- **Ownership welcome + honest privacy.** The first card says "Hi, I belong only to you…". The second card states plainly that the profile, drawings and chat history stay encrypted on the device, while messages are sent to Google AI to generate replies. The old "100% private / no server" wording is gone everywhere.
+- **Soothing dark forest green theme by default** (`#071A15` background, `#0F2922` cards, `#34D399` / `#6EE7B7` mint, warm gold/pink accents). The soft pastel light theme is one tap away: 🌙/☀️ in the header, and it is remembered.
+- **FA | TR | EN switcher** in the header and on every onboarding card.
+- **Yaren solves tasks itself.** The AI Guide / Prompt Maker, the "ask Claude/Gemini" consultation and all links to other AI tools are removed. The 4th lifeline is now the Feelings Canvas 🎨.
+- **Legal safety.** The prompt makes Yaren check the user's country before legal or administrative advice, cite official sources, and say so when live search wasn't used. The app also shows a small "written without live search" note under such replies.
+- **Hard-coded crisis numbers.** When a message mentions suicide, self-harm, abuse or violence, the app itself shows a tap-to-call card before the AI answers (`js/safety.js`, numbers in `CRISIS_LINES` in `js/config.js`). Turkey: 112, 155, 156, ALO 183, YİMER 157. Iran: 115, 110, 123, 1480, 4030. Elsewhere: 112.
+- **API lock-down.** `/api/claude` is deleted. `/api/gemini` refuses requests without an allowed `Origin` (`https://kind-friend-six.vercel.app`, the deployment's own preview URL, plus `ALLOWED_ORIGINS`), limits each IP to 20 messages per 10 minutes and 150 per day, and forwards only the fields the app sends.
+- **Quiet support link** in the 🫶 menu, never in chat, and hidden while the user seems distressed (recent crisis words, or "survival mode" finances). It stays hidden until you set `SUPPORT_URL` in `js/config.js` (for example your Ko-fi page).
+
+---
+
+# Earlier notes (v2.x, when the app was called Hamdast)
 
 Hamdast is a warm, private life companion. It's an installable PWA built from plain HTML, CSS and ES-module JavaScript, with no build step. The interface comes in Persian (فارسی, right-to-left), English and Turkish (Türkçe).
 
@@ -24,7 +41,7 @@ The central proxy now runs **inside the Vercel deployment** as two functions, `a
 1. Keep `api/` and `package.json` at the repo root, next to `index.html`. Vercel turns every file in `api/` into a function; `package.json` needs `"type": "module"`.
 2. Vercel → your project → **Settings → Environment Variables**:
    - `GEMINI_API_KEY` (**required**: the main chat brain, Gemini 3.5 Flash-Lite with Google Search)
-   - `ANTHROPIC_API_KEY` (optional: "ask Claude" consultations; without it the app tells the user Claude isn't available)
+   - ~~`ANTHROPIC_API_KEY`~~ is no longer used (v3.0). Delete it from Vercel.
    - `ALLOWED_ORIGINS` (optional: extra comma-separated origins, such as a custom domain; the app's own domain is always allowed)
 3. **Deployments → ⋯ → Redeploy**, because env vars apply only to new deployments.
 
