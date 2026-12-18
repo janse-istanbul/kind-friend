@@ -5,7 +5,8 @@
 import { APP_VERSION, APP_NAME, LANGUAGES, langInfo, AVATARS, avatarEmoji, VIBES, PROXY_API_URL, SUPPORT_URL } from './config.js';
 import * as memory from './memory.js';
 import { state } from './memory.js';
-import { ask, parseReply, mainBrain } from './ai.js';
+import { ask, parseReply, mainBrain, proxyBase } from './ai.js';
+import { createOrb, drawCosmos } from './orb.js';
 import { detectCrisis, crisisCardHtml, isDistressed } from './safety.js';
 import { openCanvas } from './canvas.js';
 import { t, setUiLang, UI_LANGS, uiLang } from './i18n.js';
@@ -23,12 +24,16 @@ let pendingImage = null;   // { mime, data, preview, thumb }
 let inFlight = null;       // AbortController of the running request
 let deferredInstall = null;
 let pinEnabled = false;
+let orb = null;            // the Living Core
+let voiceMode = false;     // hands-free: listen → reply → speak → listen again
+let voiceMisses = 0;       // empty listens in a row (voice mode stops after two)
 const AUTO_LOCK_MS = 60 * 1000; // lock again after 1 minute in the background
 
 /* =========================================================
    Boot
    ========================================================= */
 async function boot() {
+  startCore();
   // Before unlocking, only non-sensitive preferences (UI language, theme) are readable.
   setUiLang(localStorage.getItem('hamdast.ui') || 'fa');
   applyDirection(localStorage.getItem('hamdast.ui') || 'fa');
@@ -65,6 +70,33 @@ async function boot() {
   }
 }
 
+/* =========================================================
+   The Living Core (orb) & status line
+   ========================================================= */
+function startCore() {
+  drawCosmos($('#cosmos'));
+  orb = createOrb($('#orb'), { light: () => document.documentElement.dataset.theme === 'light' });
+}
+
+const STATUS_KEYS = { listening: 'orbListening', thinking: 'thinking', speaking: 'orbSpeaking' };
+function setCore(stateName) {
+  orb?.setState(stateName);
+  document.body.dataset.core = stateName;
+  const st = $('#orb-status');
+  if (st) st.textContent = STATUS_KEYS[stateName] ? t(STATUS_KEYS[stateName]) : voiceMode ? t('voiceModeOnHint') : '';
+}
+
+const MOOD_WORDS = {
+  bright: /\b(thank(s| you)|i did it|it worked|finally|so happy|great news)\b|teşekkür|başardım|çok mutluyum|harika|ممنون|مرسی|موفق شدم|خیلی خوشحالم|عالی شد/i,
+  sad: /\b(lonely|alone|sad|cry(ing)?|grief|miss (him|her))\b|yalnız|üzgün|ağlıyorum|تنها|غمگین|گریه/i,
+  anxious: /\b(scared|afraid|panic|anxious|worried|stress(ed)?|evict(ed|ion)?|deport)\b|korkuyorum|endişe|panik|stres|tahliye|می‌ترسم|میترسم|نگران|استرس|اخراج/i,
+};
+/** Quick on-device guess so the orb reacts before the AI answers. */
+function moodFromText(text) {
+  for (const [m, re] of Object.entries(MOOD_WORDS)) if (re.test(text)) return m;
+  return null;
+}
+
 function applyI18n() {
   document.querySelectorAll('[data-i18n]').forEach((el) => (el.textContent = t(el.dataset.i18n)));
   // Persian header shows both spellings, stacked so it fits on small phones: "یارن" over "Yaren".
@@ -77,6 +109,8 @@ function applyI18n() {
   $('#btn-mic').hidden = !voice.canListen;
   renderLangSwitch();
   refreshThemeButton();
+  refreshVoiceModeButton();
+  setCore(orb?.state || 'idle');
 }
 
 const THEME_COLORS = { dark: '#071A15', light: '#E0F2FE' };
@@ -139,7 +173,7 @@ function renderChat() {
   chatEl.innerHTML = '';
   if (!state.history.length) {
     const name = state.profile.name ? ` ${state.profile.name}` : '';
-    appendBubble({ id: 'welcome', role: 'assistant', local: true, text: `${t('ob1Title').replace(/[.!]$/, '')}${name} 🌿\n\n${t('talkOpener')}` });
+    appendBubble({ id: 'welcome', role: 'assistant', local: true, text: `${t('awakenLine1')}${name ? ` ${name.trim()}.` : ''}\n${t('awakenLine3')}` });
   }
   state.history.forEach((m, i) => appendBubble(m, i === state.history.length - 1));
   if (mainBrain() === 'demo') showDemoNote();
@@ -150,7 +184,7 @@ function renderChat() {
 /** Header: user's photo on the profile button, and the read-aloud toggle state. */
 function refreshHeader() {
   const pb = $('#btn-profile');
-  pb.innerHTML = state.profile.photo ? `<img src="${state.profile.photo}" alt="">` : '🫶';
+  pb.querySelector('span').innerHTML = state.profile.photo ? `<img src="${state.profile.photo}" alt="">` : '🫶';
   pb.classList.toggle('has-photo', !!state.profile.photo);
   const vb = $('#btn-voice');
   vb.hidden = !voice.canSpeak;
@@ -273,18 +307,34 @@ function toggleSpeak(msg, btn) {
   });
   btn.classList.add('speaking');
   btn.textContent = `⏹ ${t('stop')}`;
-  voice.speak(plainText(msg, false), state.profile.language, msg.id, state.profile.vibe, () => {
+  speakText(plainText(msg, false), msg.id, () => {
     btn.classList.remove('speaking');
     btn.textContent = `🔊 ${t('readAloud')}`;
-  }, voicePref());
+  });
 }
 
 const voicePref = () => ({
+  engine: state.settings.voiceEngine || 'neural',
+  neuralVoice: state.settings.neuralVoice,
   voiceURI: state.settings.voiceURI,
   gender: state.settings.voiceGender,
   pitch: state.settings.voicePitch,
   rate: state.settings.voiceRate,
+  apiBase: proxyBase(),
 });
+
+/** Speak with Yaren's voice; the orb pulses with it. Resolves when it has started (or failed). */
+async function speakText(text, id, onEnd) {
+  setCore('speaking');
+  const done = () => { if (orb?.state === 'speaking') setCore('idle'); onEnd?.(); };
+  const how = await voice.speak(text, state.profile.language, id, state.profile.vibe, done, voicePref(), (lvl) => orb?.setLevel(lvl));
+  if (how === 'none') {
+    if (orb?.state === 'speaking') setCore('idle');
+    toast(t('voiceNone'));
+    onEnd?.();
+  }
+  return how;
+}
 
 /** Settings → Voice: device voices for the chat language (female/male guessed from the name), pitch, speed. */
 function voiceFieldsHtml() {
@@ -294,9 +344,20 @@ function voiceFieldsHtml() {
   const sel = (v, cur) => (v === cur ? 'selected' : '');
   const autoVal = s.voiceURI ? '' : `auto:${s.voiceGender || ''}`;
   const g = (v) => { const x = voice.voiceGender(v); return x ? ` · ${t(x === 'female' ? 'voiceFemale' : 'voiceMale')}` : ''; };
+  const lang = state.profile.language === 'ps' ? 'fa' : state.profile.language;
+  const neural = voice.NEURAL_VOICES[lang] || [];
+  const nv = voice.neuralVoiceFor(lang, { neuralVoice: s.neuralVoice, gender: s.voiceGender });
+  const offNote = voice.neuralAvailable() === 'off' ? `<p class="muted small">${esc(t('neuralOff'))}</p>` : '';
   return `<fieldset class="voice-box">
       <legend>🗣️ ${esc(t('voiceSection'))}</legend>
-      <label class="field"><span>${esc(t('voicePick'))}</span><select name="voice">
+      <label class="field"><span>${esc(t('voiceEngine'))}</span><select name="voiceEngine">
+        <option value="neural" ${sel('neural', s.voiceEngine || 'neural')}>${esc(t('voiceEngineNeural'))}</option>
+        <option value="device" ${sel('device', s.voiceEngine)}>${esc(t('voiceEngineDevice'))}</option></select></label>
+      ${neural.length ? `<label class="field"><span>${esc(t('voiceNeuralPick'))}</span><select name="neuralVoice">
+        ${neural.map((v) => `<option value="${v.id}" ${sel(v.id, nv?.id)}>${esc(v.id.split('-')[2].replace('Neural', ''))} · ${esc(t(v.gender === 'female' ? 'voiceFemale' : 'voiceMale'))}</option>`).join('')}
+      </select></label>` : ''}
+      ${offNote}
+      <label class="field"><span>${esc(t('voicePick'))} (${esc(t('voiceEngineDevice'))})</span><select name="voice">
         <option value="auto:" ${sel('auto:', autoVal)}>${esc(t('voiceAuto'))}</option>
         <option value="auto:female" ${sel('auto:female', autoVal)}>${esc(t('voiceAutoFemale'))}</option>
         <option value="auto:male" ${sel('auto:male', autoVal)}>${esc(t('voiceAutoMale'))}</option>
@@ -315,8 +376,14 @@ function voiceFieldsHtml() {
 function readVoiceFields(form) {
   const v = form.querySelector('[name="voice"]');
   if (!v) return;
-  if (v.value.startsWith('auto:')) { state.settings.voiceURI = ''; state.settings.voiceGender = v.value.slice(5); }
-  else { state.settings.voiceURI = v.value; state.settings.voiceGender = ''; }
+  if (v.value.startsWith('auto:')) { state.settings.voiceURI = ''; state.settings.voiceGender = v.value.slice(5) || state.settings.voiceGender; }
+  else { state.settings.voiceURI = v.value; }
+  state.settings.voiceEngine = form.querySelector('[name="voiceEngine"]')?.value || 'neural';
+  const nv = form.querySelector('[name="neuralVoice"]');
+  if (nv) {
+    state.settings.neuralVoice = nv.value;
+    state.settings.voiceGender = voice.NEURAL_VOICES[state.profile.language === 'ps' ? 'fa' : state.profile.language]?.find((x) => x.id === nv.value)?.gender || state.settings.voiceGender;
+  }
   state.settings.voicePitch = Number(form.querySelector('[name="voicePitch"]').value) || 1;
   state.settings.voiceRate = Number(form.querySelector('[name="voiceRate"]').value) || 1;
 }
@@ -370,6 +437,8 @@ async function send(text, image = null) {
   chatEl.querySelector('[data-id="welcome"]')?.remove();
 
   const crisis = detectCrisis(text);
+  const quickMood = crisis ? 'anxious' : moodFromText(text);
+  if (quickMood) orb?.setMood(quickMood);
   const userMsg = memory.addMessage({
     role: 'user',
     text,
@@ -400,6 +469,7 @@ async function runAssistant(image, crisis = false) {
   bubble.innerHTML = typing(t('thinking'));
   scrollToEnd();
   setBusy(true);
+  setCore('thinking');
 
   inFlight = new AbortController();
   const imagePart = image ? { mime: image.mime, data: image.data } : null;
@@ -411,7 +481,8 @@ async function runAssistant(image, crisis = false) {
   try {
     const result = await ask({ image: imagePart, signal: inFlight.signal, onText });
 
-    const { text, choices, remember } = parseReply(result.text);
+    const { text, choices, remember, mood } = parseReply(result.text);
+    if (mood) orb?.setMood(mood === 'neutral' && crisis ? 'anxious' : mood);
     wrap.remove();
     const msg = memory.addMessage({
       role: 'assistant',
@@ -430,7 +501,11 @@ async function runAssistant(image, crisis = false) {
       if (saved) toast(`🧠 ${t('remembered')} ${saved.text}`, 3800);
     });
 
-    if (state.settings.autoSpeak) {
+    setCore('idle');
+    if (voiceMode) {
+      // Hands-free: speak the reply, then listen again.
+      speakText(plainText(msg, false), msg.id, () => { if (voiceMode) setTimeout(() => voiceMode && !inFlight && onMic(), 350); });
+    } else if (state.settings.autoSpeak) {
       const btn = chatEl.querySelector(`[data-id="${msg.id}"] .msg-actions .mini`);
       if (btn) toggleSpeak(msg, btn);
     }
@@ -449,6 +524,7 @@ async function runAssistant(image, crisis = false) {
   } finally {
     inFlight = null;
     setBusy(false);
+    if (orb?.state === 'thinking') setCore('idle');
     scrollToEnd();
   }
 }
@@ -473,22 +549,94 @@ function autoGrow() {
 async function onMic() {
   const btn = $('#btn-mic');
   if (btn.classList.contains('live')) { voice.stopListening(); return; }
+  if (!voice.canListen) { toast(`🎙️ ${t('micUnsupported')}`); setVoiceMode(false); return; }
+  if (inFlight) return;
   voice.stopSpeaking();
   btn.classList.add('live');
+  document.body.classList.add('listening');
+  setCore('listening');
   const before = input.value ? input.value + ' ' : '';
   input.placeholder = t('listening');
+  let heard = '';
   try {
-    const text = await voice.listen(state.profile.language, (s) => { input.value = before + s; autoGrow(); });
-    if (text) {
-      input.value = before + text;
-      await send(input.value, pendingImage); // speaking is a complete message — send it
-    }
+    heard = await voice.listen(state.profile.language, (s) => { input.value = before + s; autoGrow(); }, { onLevel: (l) => orb?.setLevel(l) });
   } catch (err) {
     toast(`🎙️ ${err.message}`);
+    setVoiceMode(false);
   } finally {
     btn.classList.remove('live');
+    document.body.classList.remove('listening');
     input.placeholder = t('composerPh');
+    if (orb?.state === 'listening') setCore('idle');
   }
+  if (heard) {
+    voiceMisses = 0;
+    input.value = before + heard;
+    await send(input.value, pendingImage); // speaking is a complete message — send it
+  } else if (voiceMode && ++voiceMisses >= 2) {
+    setVoiceMode(false); // nobody is talking: don't keep the microphone open
+  } else if (voiceMode) {
+    setTimeout(() => voiceMode && onMic(), 300);
+  }
+}
+
+/* ---------- Voice mode (hands-free) ---------- */
+function refreshVoiceModeButton() {
+  const b = $('#btn-voicemode');
+  if (!b) return;
+  b.setAttribute('aria-pressed', String(voiceMode));
+  b.classList.toggle('on', voiceMode);
+  document.body.classList.toggle('voice-mode', voiceMode);
+}
+
+function setVoiceMode(on) {
+  if (voiceMode === on) return;
+  voiceMode = on;
+  voiceMisses = 0;
+  refreshVoiceModeButton();
+  if (on) {
+    toast(t('voiceModeOn'));
+    if (!inFlight) onMic();
+  } else {
+    voice.stopListening();
+    voice.stopSpeaking();
+    setCore('idle');
+    toast(t('voiceModeOff'));
+  }
+}
+
+/** Tapping the orb: stop speech if it's talking, otherwise listen (or stop listening). */
+function onOrbTap() {
+  closeRadial();
+  if (voice.isSpeakingAny()) { voice.stopSpeaking(); setCore('idle'); if (voiceMode) onMic(); return; }
+  onMic();
+}
+
+/* ---------- Radial glass dock ---------- */
+function openRadial() {
+  const r = $('#radial');
+  closeSheets();
+  refreshSupportLink();
+  r.hidden = false;
+  requestAnimationFrame(() => r.classList.add('open'));
+  $('#btn-dock').setAttribute('aria-expanded', 'true');
+  document.body.classList.add('radial-open');
+}
+function closeRadial() {
+  const r = $('#radial');
+  if (r.hidden) return;
+  r.classList.remove('open');
+  r.hidden = true;
+  $('#btn-dock').setAttribute('aria-expanded', 'false');
+  document.body.classList.remove('radial-open');
+}
+
+/** Quiet support link in the glass menu: never in chat, never while the person is struggling. */
+function refreshSupportLink() {
+  const a = $('#support-link');
+  const show = !!SUPPORT_URL && !isDistressed();
+  a.hidden = !show;
+  if (show) { a.href = SUPPORT_URL; a.textContent = `☕ ${t('supportLink')}`; }
 }
 
 async function onFilePicked(e) {
@@ -572,6 +720,7 @@ function startTalk() {
    ========================================================= */
 function openDrawer(which) {
   closeSheets();
+  closeRadial();
   const el = $(`#drawer-${which}`);
   if (which === 'profile') renderProfileDrawer(el);
   else renderSettingsDrawer(el);
@@ -599,8 +748,6 @@ function renderProfileDrawer(el) {
         <div class="photo-row">${avatarHtml('user').replace('class="avatar"', 'class="avatar big"')}
           <button class="btn" type="button" data-photo>📷 ${esc(t('addPhoto'))}</button>
           ${p.photo ? `<button class="btn ghost" type="button" data-photo-remove>${esc(t('removePhoto'))}</button>` : ''}</div></div>
-      <div class="field"><span>${esc(t('hamdastAvatar'))}</span>
-        <div class="avatar-grid">${AVATARS.map((a) => `<button type="button" class="avatar-opt ${state.settings.hamdastAvatar === a.id ? 'selected' : ''}" data-avatar="${a.id}" aria-label="${a.id}">${a.emoji}</button>`).join('')}</div></div>
     </div>
     <form id="profile-form" class="stack" style="margin-top:.8rem">
       <label class="field"><span>${esc(t('name'))}</span><input name="name" value="${esc(p.name)}"></label>
@@ -783,7 +930,7 @@ function renderSettingsDrawer(el) {
   }));
   form.querySelector('[data-voice-test]')?.addEventListener('click', () => {
     readVoiceFields(form);
-    voice.speak(t('voiceTestText'), state.profile.language, 'voice-test', state.profile.vibe, null, voicePref());
+    speakText(t('voiceTestText'), 'voice-test');
   });
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -841,7 +988,16 @@ function wireEvents() {
       send(input.value, pendingImage);
     }
   });
-  $('#btn-mic').addEventListener('click', onMic);
+  $('#btn-mic').addEventListener('click', () => { closeRadial(); onMic(); });
+  $('#orb-btn').addEventListener('click', onOrbTap);
+  $('#btn-voicemode').addEventListener('click', () => setVoiceMode(!voiceMode));
+  $('#btn-dock').addEventListener('click', () => ($('#radial').hidden ? openRadial() : closeRadial()));
+  $('#radial').addEventListener('click', (e) => { if (e.target.closest('button')) closeRadial(); });
+  document.addEventListener('pointerdown', (e) => {
+    if (!$('#radial').hidden && !e.target.closest('#radial') && !e.target.closest('#btn-dock')) closeRadial();
+  });
+  input.addEventListener('focus', () => document.body.classList.add('typing'));
+  input.addEventListener('blur', () => setTimeout(() => document.body.classList.remove('typing'), 150));
   $('#life-doc').addEventListener('click', toggleDocSheet);
   $('#life-nav').addEventListener('click', toggleNavSheet);
   $('#life-talk').addEventListener('click', startTalk);
@@ -876,7 +1032,7 @@ function wireEvents() {
   $('#btn-profile').addEventListener('click', () => openDrawer('profile'));
   $('#btn-settings').addEventListener('click', () => openDrawer('settings'));
   $('#scrim').addEventListener('click', closeDrawers);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeDrawers(); closeSheets(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeDrawers(); closeSheets(); closeRadial(); } });
 
   const syncOnline = () => ($('#offline-bar').hidden = navigator.onLine);
   addEventListener('online', syncOnline);
@@ -887,7 +1043,7 @@ function wireEvents() {
   // reload so the PIN key is dropped from memory and the lock screen returns.
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { hiddenAt = Date.now(); voice.stopSpeaking(); return; }
+    if (document.hidden) { hiddenAt = Date.now(); voice.stopSpeaking(); if (voiceMode) setVoiceMode(false); return; }
     if (pinEnabled && hiddenAt && Date.now() - hiddenAt > AUTO_LOCK_MS && !inFlight) location.reload();
   });
 
@@ -919,4 +1075,4 @@ boot().catch((err) => {
 });
 
 // Exposed for debugging in the browser console.
-window.hamdast = { state, langInfo };
+window.hamdast = { state, langInfo, get orb() { return orb; }, get voiceMode() { return voiceMode; } };

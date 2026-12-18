@@ -8,7 +8,7 @@
  *   it retries once without grounding and sets the header `x-yaren-search: off`,
  *   so the app can tell the user that live search was skipped.
  *
- * Lock-down (v3.0):
+ * Lock-down (shared with /api/tts in api/_guard.js):
  *   - Origin: only https://kind-friend-six.vercel.app, this project's preview URLs
  *     (kind-friend-…-kindfriend1.vercel.app) and any ALLOWED_ORIGINS. Requests with no Origin, or from
  *     another site, get 403. (A script can fake headers, so the rate limits below
@@ -24,68 +24,19 @@
  *
  * Stores nothing and logs no message content.
  */
+import { json, clientIp, makeLimiter, originAllowed, notAllowed } from './_guard.js';
+
 export const config = { maxDuration: 60 };
 
 const MODEL = 'gemini-3.5-flash-lite'; // forced: other models have 0 free quota on this key
-const PRODUCTION_ORIGIN = 'https://kind-friend-six.vercel.app';
-// This project's own Vercel preview addresses only (they always end in "-kindfriend1.vercel.app",
-// the team's scope). Not every *.vercel.app: that would let any Vercel site use our quota.
-const PREVIEW_ORIGIN = /^https:\/\/kind-friend-[a-z0-9-]+-kindfriend1\.vercel\.app$/;
 const MAX_BODY = 8 * 1024 * 1024;  // photos arrive as base64 (the app compresses them to well under 1 MB)
 const MAX_TURNS = 60;
-const LIMITS = [
-  { requests: 20, windowMs: 10 * 60 * 1000 },     // short burst
-  { requests: 150, windowMs: 24 * 60 * 60 * 1000 }, // per day
-];
-const INSTANCE_LIMIT = { requests: 900, windowMs: 60 * 60 * 1000 }; // whole instance, per hour
-const hits = new Map();
-let instanceHits = [];
-
-const json = (status, message, extra = {}) =>
-  new Response(JSON.stringify({ error: { message } }), {
-    status,
-    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra },
-  });
-
-function clientIp(request) {
-  // Vercel sets x-real-ip / x-forwarded-for itself; the client can't override them.
-  return request.headers.get('x-real-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
-}
-
-export function rateLimited(ip, now = Date.now()) {
-  const longest = Math.max(...LIMITS.map((l) => l.windowMs));
-  const list = (hits.get(ip) || []).filter((t) => now - t < longest);
-  if (LIMITS.some((l) => list.filter((t) => now - t < l.windowMs).length >= l.requests)) {
-    hits.set(ip, list);
-    return true;
-  }
-  instanceHits = instanceHits.filter((t) => now - t < INSTANCE_LIMIT.windowMs);
-  if (instanceHits.length >= INSTANCE_LIMIT.requests) return true;
-  list.push(now);
-  instanceHits.push(now);
-  hits.set(ip, list);
-  if (hits.size > 5000) for (const [k, v] of hits) if (!v.length || now - v[v.length - 1] > longest) hits.delete(k);
-  return false;
-}
-
-export function allowedOrigins(env = process.env) {
-  const set = new Set([PRODUCTION_ORIGIN]);
-  if (env.VERCEL_URL) set.add(`https://${env.VERCEL_URL}`);
-  if (env.VERCEL_BRANCH_URL) set.add(`https://${env.VERCEL_BRANCH_URL}`);
-  if (env.VERCEL_PROJECT_PRODUCTION_URL) set.add(`https://${env.VERCEL_PROJECT_PRODUCTION_URL}`);
-  (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean).forEach((o) => set.add(o));
-  return set;
-}
-
-/** Strict: the browser must say it is our page. No Origin (curl, other servers) = refused. */
-export function originAllowed(request, env = process.env) {
-  const origin = request.headers.get('origin');
-  if (!origin) return false;
-  const site = request.headers.get('sec-fetch-site');
-  if (site && site !== 'same-origin' && site !== 'same-site') return false;
-  const local = env.VERCEL_ENV !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
-  return local || PREVIEW_ORIGIN.test(origin) || allowedOrigins(env).has(origin);
-}
+// 20 messages / 10 minutes and 150 / day per IP; 900 / hour for the whole instance.
+export const rateLimited = makeLimiter(
+  [{ requests: 20, windowMs: 10 * 60 * 1000 }, { requests: 150, windowMs: 24 * 60 * 60 * 1000 }],
+  { requests: 900, windowMs: 60 * 60 * 1000 },
+);
+export { originAllowed };
 
 /** Forward only what the app itself sends. */
 function cleanBody(body) {
@@ -138,5 +89,5 @@ export async function POST(request) {
 }
 
 /** Anything but POST is refused (also covers OPTIONS preflights from other sites). */
-export function GET() { return json(405, 'Method not allowed.', { allow: 'POST' }); }
-export function OPTIONS() { return json(405, 'Method not allowed.', { allow: 'POST' }); }
+export const GET = notAllowed;
+export const OPTIONS = notAllowed;

@@ -6,7 +6,7 @@
  * - AI API calls (POST) are never cached and never touched.
  * Bump CACHE when you ship changes.
  */
-const CACHE = 'yaren-v3.1.0'; // bump on every release so installed phones pick up new files
+const CACHE = 'yaren-v4.0.0'; // bump on every release so installed phones pick up new files
 const SHELL = [
   './',
   './index.html',
@@ -14,6 +14,8 @@ const SHELL = [
   './js/lock.js',
   './js/canvas.js',
   './css/app.css',
+  './css/spatial.css',
+  './js/orb.js',
   './js/app.js',
   './js/ai.js',
   './js/config.js',
