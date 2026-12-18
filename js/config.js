@@ -9,7 +9,7 @@
  * memory, plus a short safety layer for crisis situations. Keeping them separate
  * means the brief's prompt stays untouched and easy to audit.
  */
-export const PROXY_API_URL = 'https://workers.dev';
+
 
 /**
  * Central proxy endpoint (zero-friction mode).
@@ -19,7 +19,7 @@ export const PROXY_API_URL = 'https://workers.dev';
  * Everyday users can then chat right away without any API key.
  * Leave it empty and the app starts in offline demo mode.
  */
-export const PROXY_API_URL = '';
+export const PROXY_API_URL = 'https://workers.dev';
 
 export const SYSTEM_PROMPT = `You are "Hamdast" (همدست), a deeply empathetic, wise, protective, and practical life companion living on the user's smartphone.
 
