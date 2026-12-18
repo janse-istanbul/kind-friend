@@ -1,7 +1,7 @@
 {
   "name": "Yaren",
   "short_name": "Yaren",
-  "description": "A warm life companion: read difficult letters and contracts, find free help, and talk things through.",
+  "description": "Yaren: your private AI for life, money and mind — contracts and civic paperwork, an encrypted ledger with bill scanning, documents, and calm conversation. Everything stays on your phone.",
   "id": "./",
   "start_url": "./",
   "scope": "./",
@@ -11,11 +11,35 @@
   "lang": "fa",
   "background_color": "#030D0A",
   "theme_color": "#030D0A",
-  "categories": ["lifestyle", "productivity", "health"],
+  "categories": [
+    "lifestyle",
+    "finance",
+    "productivity"
+  ],
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
   ]
 }

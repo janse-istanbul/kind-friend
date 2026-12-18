@@ -35,56 +35,92 @@ export function listen(langCode, onInterim, { onLevel } = {}) {
   stopListening();
   const native = nativeRec();
   if (native) return listenNative(native, langCode, onInterim, onLevel);
-  if (!WebRecognition) return Promise.reject(new Error('Speech recognition not supported'));
+  if (!WebRecognition) return Promise.reject(micError('unsupported'));
   return listenWeb(langCode, onInterim, onLevel);
 }
 
+/** Errors carry a short code the app turns into a clear, translated message. */
+function micError(code) {
+  const map = {
+    'not-allowed': 'denied', 'service-not-allowed': 'denied', 'permission-denied': 'denied',
+    'audio-capture': 'nomic', network: 'network', 'language-not-supported': 'lang', unsupported: 'unsupported',
+  };
+  const e = new Error(map[code] || code || 'failed');
+  e.code = map[code] || 'failed';
+  return e;
+}
+
+const MOBILE = /android|iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+/**
+ * Web Speech listening. Must be called straight from the tap (iOS Safari and Chrome on Android
+ * only allow the microphone inside a user gesture), so nothing here awaits before start().
+ * - Desktop: continuous, ends SILENCE_MS after the last words.
+ * - Phones: single-utterance mode (continuous mode repeats words on Android and stalls on iOS);
+ *   the phone ends it when the person stops talking, and we send at once.
+ * The transcript is rebuilt from all results on every event, so no word is ever doubled.
+ */
 function listenWeb(langCode, onInterim, onLevel) {
   return new Promise((resolve, reject) => {
-    const rec = new WebRecognition();
-    rec.lang = langInfo(langCode).speech;
-    rec.interimResults = true;
-    rec.continuous = true; // keep listening through short pauses; we end it ourselves after SILENCE_MS
-    rec.maxAlternatives = 1;
-    let finalText = '';
-    let interimText = '';
+    let rec;
+    try {
+      rec = new WebRecognition();
+      rec.lang = langInfo(langCode).speech;
+      rec.interimResults = true;
+      rec.continuous = !MOBILE;
+      rec.maxAlternatives = 1;
+    } catch (err) {
+      reject(micError('unsupported'));
+      return;
+    }
+    let text = '';
     let timer = null;
     let settled = false;
-    const meter = onLevel ? startMeter(onLevel) : null;
+    let meter = null;
     const done = () => { clearTimeout(timer); meter?.stop(); if (active?.rec === rec) active = null; };
     const finish = () => {
       if (settled) return;
       settled = true;
       done();
       try { rec.stop(); } catch { /* already stopped */ }
-      resolve((finalText + ' ' + interimText).replace(/\s+/g, ' ').trim());
+      resolve(text.replace(/\s+/g, ' ').trim());
+    };
+    const fail = (code) => {
+      if (settled) return;
+      settled = true;
+      done();
+      try { rec.abort(); } catch { /* ignore */ }
+      reject(micError(code));
     };
     const arm = (ms) => { clearTimeout(timer); timer = setTimeout(finish, ms); };
+    rec.onaudiostart = () => { if (onLevel && !meter) meter = startMeter(onLevel); };
     rec.onresult = (e) => {
-      interimText = '';
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const r = e.results[i];
-        if (r.isFinal) finalText += r[0].transcript + ' ';
-        else interimText += r[0].transcript;
-      }
-      onInterim?.((finalText + interimText).replace(/\s+/g, ' ').trim());
+      let all = '';
+      for (let i = 0; i < e.results.length; i++) all += e.results[i][0].transcript + ' ';
+      text = all;
+      onInterim?.(text.replace(/\s+/g, ' ').trim());
       if (!meter?.real) onLevel?.(0.6 + Math.random() * 0.3); // words arriving = voice activity
       arm(SILENCE_MS);
     };
     rec.onerror = (e) => {
       if (e.error === 'no-speech' || e.error === 'aborted') finish();
-      else if (!settled) { settled = true; done(); reject(new Error(e.error)); }
+      else fail(e.error);
     };
-    rec.onend = finish;
+    rec.onend = finish; // the browser stopped (end of speech on phones): send what we have
     active = { rec, finish, engine: 'web' };
-    rec.start();
+    try {
+      rec.start();
+    } catch (err) {
+      fail(err?.name === 'NotAllowedError' ? 'not-allowed' : 'failed');
+      return;
+    }
     arm(NOTHING_HEARD_MS);
   });
 }
 
 async function listenNative(plugin, langCode, onInterim, onLevel) {
   const perm = await plugin.requestPermissions().catch(() => ({ speechRecognition: 'denied' }));
-  if (perm.speechRecognition !== 'granted') throw new Error('microphone permission denied');
+  if (perm.speechRecognition !== 'granted') throw micError('not-allowed');
   return new Promise((resolve) => {
     let text = '';
     let timer = null;

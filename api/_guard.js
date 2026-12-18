@@ -3,10 +3,11 @@
  *  - originAllowed(): only Yaren's own pages may call the API
  *  - makeLimiter():   per-IP and per-instance rate limits (best effort: counters live in memory)
  */
-const PRODUCTION_ORIGIN = 'https://kind-friend-six.vercel.app';
+// Yaren's public addresses: the short domain and the original one (both serve the same deployment).
+const PRODUCTION_ORIGINS = ['https://yaran-ai.vercel.app', 'https://kind-friend-six.vercel.app'];
 // This project's own Vercel preview addresses only (they always end in "-kindfriend1.vercel.app",
 // the team's scope). Not every *.vercel.app: that would let any Vercel site use our quota.
-const PREVIEW_ORIGIN = /^https:\/\/kind-friend-[a-z0-9-]+-kindfriend1\.vercel\.app$/;
+const PREVIEW_ORIGIN = /^https:\/\/(kind-friend|yaran-ai)-[a-z0-9-]+-kindfriend1\.vercel\.app$/;
 
 export const json = (status, message, extra = {}) =>
   new Response(JSON.stringify({ error: { message } }), {
@@ -41,7 +42,7 @@ export function makeLimiter(limits, instance) {
 }
 
 export function allowedOrigins(env = process.env) {
-  const set = new Set([PRODUCTION_ORIGIN]);
+  const set = new Set(PRODUCTION_ORIGINS);
   if (env.VERCEL_URL) set.add(`https://${env.VERCEL_URL}`);
   if (env.VERCEL_BRANCH_URL) set.add(`https://${env.VERCEL_BRANCH_URL}`);
   if (env.VERCEL_PROJECT_PRODUCTION_URL) set.add(`https://${env.VERCEL_PROJECT_PRODUCTION_URL}`);

@@ -9,7 +9,7 @@
  *   so the app can tell the user that live search was skipped.
  *
  * Lock-down (shared with /api/tts in api/_guard.js):
- *   - Origin: only https://kind-friend-six.vercel.app, this project's preview URLs
+ *   - Origin: only https://yaran-ai.vercel.app, https://kind-friend-six.vercel.app, this project's preview URLs
  *     (kind-friend-…-kindfriend1.vercel.app) and any ALLOWED_ORIGINS. Requests with no Origin, or from
  *     another site, get 403. (A script can fake headers, so the rate limits below
  *     are the real guard against quota draining.)
